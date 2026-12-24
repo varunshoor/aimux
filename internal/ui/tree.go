@@ -144,6 +144,8 @@ func (m *model) toggleGroup() {
 }
 
 func (m *model) preview(delta int) error {
+	// Agents can exit or start between polls. Never step onto a closed pane.
+	m.sync()
 	rows := m.treeRows()
 	if len(rows) == 0 {
 		return nil
