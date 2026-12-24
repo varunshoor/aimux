@@ -73,11 +73,14 @@ func Dir(path string) string {
 }
 
 // Environment passes the caller's lookup paths to a new pane. The server
-// environment can predate the shell that started AIMux.
+// environment can predate the shell that started AIMux. Skip empty values:
+// some programs treat an empty XDG path as the working directory.
 func Environment() []string {
 	var args []string
 	for _, key := range []string{"PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
-		args = append(args, "-e", Literal(key+"="+os.Getenv(key)))
+		if value := os.Getenv(key); value != "" {
+			args = append(args, "-e", Literal(key+"="+value))
+		}
 	}
 	return args
 }

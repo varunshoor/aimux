@@ -55,7 +55,7 @@ func (d *Desk) Park() error {
 		";", "set-option", "-t", d.Session, "@aimux_exe", exe,
 		";", "set-option", "-t", d.Session, "@aimux_dir", tmux.Literal(d.Dir), ";", "break-pane", "-d", "-s", d.Active, "-t", id+":", "-n", "parked",
 		";", "set-option", "-t", d.Session, "@aimux_watch", d.Sidebar,
-		";", "run-shell", "-b", "-t", d.Sidebar, "exec /usr/bin/env XDG_CONFIG_HOME=#{q:@aimux_config_home} XDG_DATA_HOME=#{q:@aimux_data_home} PATH=#{q:@aimux_path} #{q:@aimux_exe} watch #{q:session_id} #{q:pane_id}")
+		";", "run-shell", "-b", "-t", d.Sidebar, "exec /usr/bin/env #{?@aimux_config_home,XDG_CONFIG_HOME=#{q:@aimux_config_home},} #{?@aimux_data_home,XDG_DATA_HOME=#{q:@aimux_data_home},} PATH=#{q:@aimux_path} #{q:@aimux_exe} watch #{q:session_id} #{q:pane_id}")
 }
 
 // ReloadSidebar replaces the verified sidebar process, preserving its agents.
