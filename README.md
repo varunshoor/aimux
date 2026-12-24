@@ -25,8 +25,8 @@ with the arrow keys.
 - **Billing guardrails.** Known API keys are withheld by default, so agents use
   your subscriptions unless you opt in.
 
-> **Status:** early software with no tagged release yet. CI runs the full test
-> suite on macOS and Linux with tmux 3.8a and stand-in CLIs.
+> **Status:** early software. CI runs the full test suite on macOS and Linux
+> with tmux 3.8a and stand-in CLIs.
 
 ## Requirements
 
