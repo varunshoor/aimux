@@ -230,7 +230,13 @@ func (r inboxEntry) open(client string) error {
 		if path, _ := tmux.Output("show-options", "-qv", "-t", r.session, "@aimux_path"); path != "" {
 			base, _ := tmux.Output("show-options", "-qv", "-t", r.session, "@aimux_config_home")
 			data, _ := tmux.Output("show-options", "-qv", "-t", r.session, "@aimux_data_home")
-			args = append(args, "-e", tmux.Literal("PATH="+path), "-e", tmux.Literal("XDG_CONFIG_HOME="+base), "-e", tmux.Literal("XDG_DATA_HOME="+data))
+			args = append(args, "-e", tmux.Literal("PATH="+path))
+			if base != "" {
+				args = append(args, "-e", tmux.Literal("XDG_CONFIG_HOME="+base))
+			}
+			if data != "" {
+				args = append(args, "-e", tmux.Literal("XDG_DATA_HOME="+data))
+			}
 		}
 		err = tmux.Run(append(args, exe, "sidebar-inbox", r.pane)...)
 	}

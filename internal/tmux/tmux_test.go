@@ -39,7 +39,7 @@ func TestArguments(t *testing.T) {
 	t.Setenv("PATH", "/bin")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "/data;")
-	if got := Environment(); !slices.Equal(got, []string{"-e", "PATH=/bin", "-e", "XDG_CONFIG_HOME=", "-e", `XDG_DATA_HOME=/data\;`}) {
+	if got := Environment(); !slices.Equal(got, []string{"-e", "PATH=/bin", "-e", `XDG_DATA_HOME=/data\;`}) {
 		t.Error(got)
 	}
 }
