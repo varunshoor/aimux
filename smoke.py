@@ -1009,6 +1009,18 @@ args=["a b", "$HOME", ";", "literal;"]
             press("C-Right")
             wait(lambda:field("pane_id"),first)
             print("PASS sidebar x removes only the unchanged single MCP checkout and branch")
+        elif provider=="codex":
+            # Navigate in the same tmux command, before the sidebar can poll.
+            press("C-Left")
+            wait(lambda:field("pane_id"),side)
+            tm("kill-pane","-t",jid,";","send-keys","-t",side,"Down")
+            wait(preview,interactive["codex"])
+            assert not sidebar_has("can't find")
+            sidekey("Escape")
+            wait(preview,first)
+            press("C-Right")
+            wait(lambda:field("pane_id"),first)
+            print("PASS sidebar navigation skips a worker that just exited")
         else:
             tm("kill-pane","-t",jid)
     for who in ("codex","opencode","agy"):
