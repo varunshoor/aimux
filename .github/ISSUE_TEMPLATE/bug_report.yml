@@ -1,0 +1,25 @@
+name: Bug report
+description: Something in AIMux doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the keys or commands you used and what you expected. Remove prompts, credentials and private paths.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `aimux doctor`, run inside tmux
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and terminal
+      placeholder: Ubuntu 24.04, Ghostty, 120×34, agent pane zoomed
+    validations:
+      required: true

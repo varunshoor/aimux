@@ -1,0 +1,20 @@
+{
+  "version": "2.1.355",
+  "flags": {
+    "": [
+      "--disable-slash-commands",
+      "--effort",
+      "--fork-session",
+      "--mcp-config",
+      "--model",
+      "--output-format",
+      "--permission-mode",
+      "--print",
+      "--resume",
+      "--strict-mcp-config",
+      "--verbose",
+      "-c",
+      "-p"
+    ]
+  }
+}

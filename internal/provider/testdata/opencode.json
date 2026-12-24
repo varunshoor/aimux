@@ -1,0 +1,27 @@
+{
+  "version": "2.5.1",
+  "flags": {
+    "": [
+      "--prompt",
+      "--session",
+      "--standalone",
+      "-c",
+      "-p"
+    ],
+    "mini": [
+      "--model",
+      "--prompt",
+      "--session",
+      "--standalone",
+      "-c",
+      "-p"
+    ],
+    "run": [
+      "--format",
+      "--model",
+      "--session",
+      "--standalone",
+      "-c"
+    ]
+  }
+}

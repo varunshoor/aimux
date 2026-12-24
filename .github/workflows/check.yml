@@ -1,0 +1,49 @@
+name: Check AIMux
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install terminal tools on macOS
+        if: runner.os == 'macOS'
+        run: brew install tmux
+      - name: Build tmux 3.8a on Linux
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libevent-dev libncurses-dev libutf8proc-dev bison sqlite3 lsof
+          curl -fsSLO https://github.com/tmux/tmux/releases/download/3.8a/tmux-3.8a.tar.gz
+          echo 'fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9  tmux-3.8a.tar.gz' | sha256sum -c -
+          tar xzf tmux-3.8a.tar.gz
+          cd tmux-3.8a
+          ./configure --prefix="$RUNNER_TEMP/tools" --enable-utf8proc
+          make -j2
+          make install
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - run: tmux -V
+      - run: go mod tidy -diff
+      - run: make check
+      - run: make smoke

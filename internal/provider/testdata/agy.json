@@ -1,0 +1,20 @@
+{
+  "version": "1.6.1",
+  "flags": {
+    "": [
+      "--conversation",
+      "--disable-slash-commands",
+      "--effort",
+      "--model",
+      "--no-server",
+      "--output-format",
+      "--print",
+      "--prompt",
+      "--prompt-interactive",
+      "--resume",
+      "--sandbox",
+      "-c",
+      "-p"
+    ]
+  }
+}

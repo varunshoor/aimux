@@ -1,0 +1,40 @@
+# Optional. Copy to $XDG_CONFIG_HOME/aimux/config.toml or ~/.config/aimux/config.toml.
+# A Nerd Font theme with every setting. Without a patched font, set icons = "unicode".
+[general]
+default_provider = "claude"
+sidebar_width = 28
+typing_guard = true # Catch accidental typing in the sidebar
+icons = "nerd" # unicode (default), ascii, nerd
+
+[theme]
+accent = "cyan"
+shortcut = "magenta"
+activity = "cyan"
+warning = "yellow"
+error = "red"
+success = "green"
+unread = "#dc2626"
+selection = "reverse" # reverse or underline
+
+[worktrees]
+enabled = true
+auto_cleanup = true
+archive_retention_days = 7
+
+[billing]
+# Only enable for providers where API charges are intentional.
+# Example: allow_api_keys = ["codex", "agy"]
+allow_api_keys = []
+
+[workers]
+# API billing for Claude workers only. Prefer billing.allow_api_keys.
+claude_use_api_key = false
+
+[notifications]
+native = true
+tmux = true
+
+# Optional interactive command. Arguments are literal strings.
+# [providers.mytool]
+# executable = "mytool"
+# args = ["--interactive"]
