@@ -7,7 +7,7 @@ import (
 )
 
 func TestBillingEnvironment(t *testing.T) {
-	keys := map[string]string{"ANTHROPIC_API_KEY": "claude", "ANTHROPIC_AUTH_TOKEN": "claude", "OPENAI_API_KEY": "codex", "CODEX_API_KEY": "codex", "GOOGLE_API_KEY": "agy", "GEMINI_API_KEY": "agy", "OPENCODE_API_KEY": "opencode", "OPENROUTER_API_KEY": "opencode"}
+	keys := map[string]string{"ANTHROPIC_API_KEY": "claude", "ANTHROPIC_AUTH_TOKEN": "claude", "OPENAI_API_KEY": "codex", "CODEX_API_KEY": "codex", "GOOGLE_API_KEY": "agy", "GEMINI_API_KEY": "agy", "OPENCODE_API_KEY": "opencode", "OPENROUTER_API_KEY": "opencode", "GROK_API_KEY": "grok"}
 	for k := range keys {
 		t.Setenv(k, "private-"+k)
 	}
@@ -48,6 +48,9 @@ func TestAuthSources(t *testing.T) {
 		{"opencode", "vendor oauth\nother api", OAuth},
 		{"opencode", "vendor api", API},
 		{"opencode", "other oauth", ModelLogin},
+		{"grok", `{"status":"authenticated","isAuthenticated":true}`, GrokLogin},
+		{"grok", `{"status":"unauthenticated","isAuthenticated":false}`, SignedOut},
+		{"grok", `{"status":"authenticated","isAuthenticated":true,"authMethod":"api_key"}`, API},
 	} {
 		got := parseAuth(tc.id, "vendor/sample", tc.output, true)
 		if got != tc.want || strings.Contains(got.Warning(), "private") {

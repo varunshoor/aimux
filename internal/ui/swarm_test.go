@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/varunshoor/aimux/internal/agent"
+	"github.com/varunshoor/aimux/internal/config"
 	"github.com/varunshoor/aimux/internal/delegate"
 	"github.com/varunshoor/aimux/internal/provider"
 	"github.com/varunshoor/aimux/internal/worktree"
@@ -16,7 +17,7 @@ import (
 func TestSwarmPreferencesAndPicker(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	dir := t.TempDir()
-	m := &model{modal: true, cols: 65, rows: 19, swarm: &swarmPage{setup: swarmPrefs(dir), editor: taskEditor()}}
+	m := &model{modal: true, cols: 65, rows: 19, swarm: &swarmPage{setup: swarmPrefs(dir, config.Subagents{}), editor: taskEditor()}}
 	m.Dir = dir
 	m.sizeTask()
 	p := m.swarm
@@ -28,7 +29,8 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyRight})
 	m.launchChoice(provider.Choice{ID: "opus", Effort: "high"})
-	if m.picker != nil || p.setup.Slots[0].Model != "" || p.setup.Slots[4].Effort != "high" {
+	added := len(provider.Names)
+	if m.picker != nil || p.setup.Slots[0].Model != "" || p.setup.Slots[added].Effort != "high" {
 		t.Fatal(p.setup)
 	}
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyEnter})
@@ -41,12 +43,22 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 	if err := p.setup.save(dir); err != nil {
 		t.Fatal(err)
 	}
-	got := swarmPrefs(dir)
-	if got.Mode != "review" || len(got.request("task").Workers) != 3 || got.Slots[4] != p.setup.Slots[4] {
+	got := swarmPrefs(dir, config.Subagents{})
+	if got.Mode != "review" || len(got.request("task").Workers) != 3 || got.Slots[added] != p.setup.Slots[added] {
 		t.Fatal(got)
 	}
-	if swarmPrefs(t.TempDir()).Mode != "compete" {
+	if swarmPrefs(t.TempDir(), config.Subagents{}).Mode != "compete" {
 		t.Fatal("preferences crossed projects")
+	}
+	sub := swarmPrefs(t.TempDir(), config.Subagents{
+		Workers: []config.SubagentWorker{
+			{Provider: "agy", Model: "gemini-4-neon-low", Label: "Neon Low"},
+			{Provider: "agy", Model: "gemini-helium-xhigh", Label: "Helium XHigh"},
+		},
+	})
+	workers := sub.request("task").Workers
+	if len(workers) != 2 || workers[0].Provider != "agy" || workers[0].Model != "gemini-4-neon-low" || workers[1].Provider != "agy" || workers[1].Model != "gemini-helium-xhigh" {
+		t.Fatalf("unexpected subagent default swarm slots: %+v", workers)
 	}
 	for _, line := range strings.Split(m.View(), "\n") {
 		if ansi.StringWidth(line) > m.cols {
@@ -57,7 +69,7 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 
 func TestSwarmObjectiveAboveFooter(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	p := &swarmPage{setup: swarmPrefs(t.TempDir()), editor: taskEditor()}
+	p := &swarmPage{setup: swarmPrefs(t.TempDir(), config.Subagents{}), editor: taskEditor()}
 	p.editor.Placeholder = "Describe the shared objective…"
 	m := &model{modal: true, swarm: p}
 	m.Dir = "/work/app"

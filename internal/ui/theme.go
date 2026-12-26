@@ -202,7 +202,7 @@ func jobStyle(state string) string {
 
 var icons = map[string]string{
 	"Completed": "✓",
-	"claude":    "C", "codex": "D", "opencode": "O", "agy": "A",
+	"claude":    "C", "codex": "D", "opencode": "O", "agy": "A", "grok": "G",
 	"worktree": "⎇",
 	"Working":  "◐", "Active": "◆", "Idle": "○", "Starting": "…", "Input": "?", "Error": "!",
 }
@@ -215,7 +215,7 @@ var asciiIcons = map[string]string{
 
 var nerdIcons = map[string]string{
 	"Completed": "\uf00c",
-	"claude":    "\uf069", "codex": "\uf121", "opencode": "\uf120", "agy": "\uf135",
+	"claude":    "\uf069", "codex": "\uf121", "opencode": "\uf120", "agy": "\uf135", "grok": "\uf005",
 	"worktree": "\uf126",
 	"Working":  "\uf110", "Active": "\uf0e7", "Idle": "\uf10c", "Starting": "\uf1ce", "Input": "\uf059", "Error": "\uf071",
 }

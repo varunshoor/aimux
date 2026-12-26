@@ -97,7 +97,7 @@ func TestProviderSelection(t *testing.T) {
 		initial, up string
 	}{
 		{false, "codex", "claude"},
-		{true, "claude", "agy"},
+		{true, "claude", "grok"},
 	} {
 		f := &forkMenu{source: agent.Agent{Provider: "codex"}, handoff: tc.handoff, shared: tc.handoff, target: tc.initial}
 		m := model{forkMenu: f, modal: true, cols: 74, rows: 22}

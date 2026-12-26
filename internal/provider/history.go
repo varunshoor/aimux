@@ -37,7 +37,7 @@ func ResumeArgs(provider, id string) ([]string, error) {
 	if !SafeID.MatchString(id) {
 		return nil, errors.New("invalid conversation ID")
 	}
-	flag := map[string]string{"claude": "--resume", "codex": "resume", "opencode": "--session", "agy": "--conversation"}[provider]
+	flag := map[string]string{"claude": "--resume", "codex": "resume", "opencode": "--session", "agy": "--conversation", "grok": "--resume"}[provider]
 	if flag == "" {
 		return nil, errors.New("unknown provider")
 	}
@@ -90,6 +90,15 @@ func History(ctx context.Context, provider, dir string) ([]Conversation, error) 
 			return nil, errors.New("unknown OpenCode format")
 		}
 		rows = slices.DeleteFunc(rows, func(r Conversation) bool { return !store.SameDir(r.Directory, dir) })
+	case "grok":
+		cmd := exec.CommandContext(ctx, "grok", "sessions", "list", "--limit", "60")
+		cmd.Env = Environment(provider, false)
+		cmd.Dir = dir
+		data, err := cmd.Output()
+		if err != nil {
+			return nil, errors.New("Grok list failed")
+		}
+		rows = parseGrokHistory(data, dir)
 	default:
 		return nil, errors.New("unknown provider")
 	}
@@ -153,4 +162,45 @@ func readHistory(path, provider, dir string) ([]Conversation, error) {
 	}
 	slices.SortFunc(rows, func(a, b Conversation) int { return int(b.Updated - a.Updated) })
 	return rows[:min(len(rows), 60)], nil
+}
+
+func parseGrokHistory(data []byte, dir string) []Conversation {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	if trimmed[0] == '[' {
+		var rows []Conversation
+		if json.Unmarshal(trimmed, &rows) == nil {
+			rows = slices.DeleteFunc(rows, func(r Conversation) bool {
+				return r.Directory != "" && !store.SameDir(r.Directory, dir)
+			})
+			return rows
+		}
+	}
+	var rows []Conversation
+	for line := range strings.SplitSeq(string(trimmed), "\n") {
+		line = strings.TrimSpace(line)
+		lower := strings.ToLower(line)
+		if line == "" || strings.HasPrefix(lower, "no sessions") || strings.HasPrefix(lower, "warning:") || strings.HasPrefix(lower, "id ") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		id, rest, _ := strings.Cut(line, "\t")
+		if rest == "" {
+			id, rest, _ = strings.Cut(line, "  ")
+		}
+		if rest == "" {
+			id, rest, _ = strings.Cut(line, " ")
+		}
+		id = strings.TrimSpace(id)
+		if !SafeID.MatchString(id) {
+			continue
+		}
+		title := termtext.Title(strings.TrimSpace(rest))
+		if title == "" {
+			title = id
+		}
+		rows = append(rows, Conversation{ID: id, Title: title, Directory: dir})
+	}
+	return rows[:min(len(rows), 60)]
 }

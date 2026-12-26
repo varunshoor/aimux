@@ -20,6 +20,7 @@ import (
 // with the server.
 type Desk struct {
 	Commands                      provider.Commands
+	DefaultChoices                provider.Preferences
 	Session, Window, Sidebar, Dir string
 	Width                         int
 	Agents                        []agent.Agent
@@ -48,16 +49,20 @@ func (d *Desk) Neighbor(delta int) string {
 // after panes change windows, an agent exits or the sidebar is reopened.
 func (d *Desk) Refresh() error {
 	filter := "#{||:#{==:#{pane_id}," + d.Sidebar + "},#{==:#{@aimux_owner}," + d.Session + "}}"
-	rows, err := tmux.Output("list-panes", "-a", "-f", filter, "-F", "#{pane_id}\t#{window_id}\t#{session_name}\t#{pane_dead}\t#{pane_unzoomed_width}\t#{@aimux_provider}\t#{@aimux_label}\t#{pane_pid}\t#{pane_pb_state}\t#{@aimux_thread}\t#{@aimux_title}\t#{pane_active}\t#{@aimux_fork}\t#{@aimux_job_state}\t#{@aimux_job_event}\t#{@aimux_number}\t#{@aimux_progress}\t#{?#{==:#{pane_bg},default},#{theme},#{pane_bg}}\t#{pane_title}")
+	rows, err := tmux.Output("list-panes", "-a", "-f", filter, "-F", "#{pane_id}\t#{window_id}\t#{session_name}\t#{pane_dead}\t#{pane_unzoomed_width}\t#{@aimux_provider}\t#{@aimux_label}\t#{pane_pid}\t#{pane_pb_state}\t#{@aimux_thread}\t#{@aimux_title}\t#{pane_active}\t#{@aimux_fork}\t#{@aimux_job_state}\t#{@aimux_job_event}\t#{@aimux_number}\t#{@aimux_progress}\t#{?#{==:#{pane_bg},default},#{theme},#{pane_bg}}\t#{pane_title}\t#{@aimux_account}")
 	if err != nil {
 		return err
 	}
 	var agents []agent.Agent
 	current := ""
 	for _, line := range strings.Split(rows, "\n") {
-		f := strings.SplitN(line, "\t", 19)
+		f := strings.SplitN(line, "\t", 20)
 		if len(f) < 19 {
 			continue
+		}
+		account := ""
+		if len(f) >= 20 {
+			account = f[19]
 		}
 		if f[0] == d.Sidebar {
 			d.SidebarFocused = f[11] == "1"
@@ -76,7 +81,7 @@ func (d *Desk) Refresh() error {
 			current = f[0]
 		}
 		number, _ := strconv.Atoi(f[15])
-		agents = append(agents, agent.Agent{Number: number, Pane: f[0], Provider: f[5], Label: f[6], PID: f[7], Progress: f[8], Thread: f[9], SavedTitle: f[10], Fork: agent.DecodeLineage(f[12]), JobState: f[13], JobEvent: f[14], Activity: delegate.DecodeProgress(f[16]), TerminalTitle: f[18]})
+		agents = append(agents, agent.Agent{Number: number, Pane: f[0], Provider: f[5], Label: f[6], Account: account, PID: f[7], Progress: f[8], Thread: f[9], SavedTitle: f[10], Fork: agent.DecodeLineage(f[12]), JobState: f[13], JobEvent: f[14], Activity: delegate.DecodeProgress(f[16]), TerminalTitle: f[18]})
 	}
 	slices.SortFunc(agents, func(a, b agent.Agent) int {
 		i, _ := strconv.Atoi(a.Pane[1:])
@@ -170,10 +175,15 @@ func (d *Desk) SwitchTo(id string, focus bool) error {
 	return nil
 }
 
-// Launch opens a provider with the last saved choice for this project.
+// Launch opens a provider with the last saved choice for this project,
+// falling back to configured global defaults when no project choice is saved.
 func (d *Desk) Launch(providerID string) error {
 	prefs, _ := provider.LoadPreferences(d.Dir)
-	return d.Start(agent.Agent{Provider: providerID, Choice: prefs[providerID]}, nil)
+	choice := prefs[providerID]
+	if choice == (provider.Choice{}) && d.DefaultChoices != nil {
+		choice = d.DefaultChoices[providerID]
+	}
+	return d.Start(agent.Agent{Provider: providerID, Choice: choice}, nil)
 }
 
 // Resume opens the specified provider conversation in a new pane.
@@ -254,6 +264,9 @@ func (d *Desk) Start(a agent.Agent, flags []string) error {
 	}
 	if a.Thread != "" {
 		opts = append(opts, ";", "set-option", "-p", "-t", id, "@aimux_thread", a.Thread, ";", "set-option", "-p", "-t", id, "@aimux_title", tmux.Literal(termtext.Title(a.SavedTitle)))
+	}
+	if a.Account != "" && provider.ValidAccountName(a.Account) {
+		opts = append(opts, ";", "set-option", "-p", "-t", id, "@aimux_account", a.Account)
 	}
 	if err = tmux.Run(opts...); err != nil {
 		return err

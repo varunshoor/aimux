@@ -14,7 +14,7 @@ import (
 )
 
 type modelRequest struct {
-	Provider string `json:"provider" jsonschema:"claude, codex, opencode or agy (Gemini)"`
+	Provider string `json:"provider" jsonschema:"claude, codex, opencode, agy (Gemini) or grok"`
 }
 
 type modelOption struct {
@@ -73,9 +73,9 @@ func shortIDs(rows []modelOption) string {
 }
 
 func (c Caller) modelTools(s *mcp.Server) string {
-	mcp.AddTool(s, &mcp.Tool{Name: "agent_models", Description: "List local model IDs and optional efforts for provider claude, codex, opencode or agy (Gemini). Copy model exactly. If included_effort is set, omit effort. No worker is launched."}, func(ctx context.Context, _ *mcp.CallToolRequest, in modelRequest) (*mcp.CallToolResult, modelList, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "agent_models", Description: "List local model IDs and optional efforts for provider claude, codex, opencode, agy (Gemini) or grok. Copy model exactly. If included_effort is set, omit effort. No worker is launched."}, func(ctx context.Context, _ *mcp.CallToolRequest, in modelRequest) (*mcp.CallToolResult, modelList, error) {
 		if !slices.Contains(provider.Names, in.Provider) {
-			return nil, modelList{}, errors.New("choose provider claude, codex, opencode or agy (Gemini)")
+			return nil, modelList{}, errors.New("choose provider claude, codex, opencode, agy (Gemini) or grok")
 		}
 		if now, err := currentCaller(); err != nil || now != c {
 			return nil, modelList{}, errors.New("original caller unavailable")

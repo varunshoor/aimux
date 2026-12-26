@@ -51,7 +51,7 @@ Ask an interactive agent to “Double-check this approach with Codex” or
 name AIMux explicitly if your client needs a hint.
 
 When a client connects, AIMux recommends using its tools for authorized
-delegation to Claude, Codex, OpenCode or agy. For a single Codex review,
+delegation to Claude, Codex, OpenCode, agy or Grok. For a single Codex review,
 the client calls `agent_spawn` with `provider="codex"`, waits with
 `agent_wait` and reads `agent_result`. For multiple reviewers, it can
 call `swarm_spawn` with `mode="review"`. The client chooses which tools
@@ -70,6 +70,7 @@ existing agent processes running.
 | Codex | Enables `mcp_servers.aimux`, forwards the pane environment and requests `--no-daemon` when supported |
 | OpenCode | Adds the server to `OPENCODE_CONFIG_CONTENT` and uses `--standalone` |
 | agy | Uses `--no-server` and the enabled entry in agy's user registry |
+| Grok | Uses the enabled entry in Grok's user MCP registry (`grok mcp add`) |
 
 Codex uses an embedded server for the MCP settings specific to each pane.
 Requesting this mode explicitly avoids the startup warning about command-line

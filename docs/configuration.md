@@ -38,6 +38,15 @@ rejoining a parked pane. Resize a live split with tmux.
 | `workers.claude_use_api_key` | `false` | Set to `true` to pass the inherited `ANTHROPIC_API_KEY` to Claude workers. This can incur API charges. |
 | `notifications.native` | `true` | Allow macOS banners for background terminals. |
 | `notifications.tmux` | `true` | Show transient tmux alerts. Inbox state and status counters are tracked independently. |
+| `compaction.enabled` | `true` | Automatically send `/compact` to idle agents above `threshold_percent` and inject `AGY_CLI_AUTO_COMPACT_OVERRIDE` for `agy`. |
+| `compaction.threshold_percent` | `80` | Context utilization percentage (10–99) that triggers auto-compaction. |
+| `compaction.max_context_tokens` | `200000` | Fallback context window budget used when a provider does not expose a model-specific ceiling. |
+| `compaction.agy_override` | `""` | Optional explicit `AGY_CLI_AUTO_COMPACT_OVERRIDE` value (e.g. `"80%"` or `"300K"`). Defaults to `<threshold_percent>%`. |
+| `compaction.auto_compact_on_handoff` | `true` | Summarize long transcripts into a structured compaction checkpoint when switching context or handing off. |
+| `compaction.max_handoff_bytes` | `6000` | Maximum byte budget (512–32768) for compacted handoff context. |
+| `agy.auto_switch` | `true` | Automatically rotate to the next healthy `agy` account (carrying compacted context for interactive panes and retrying workers) when quota limits are hit. |
+| `agy.switch_threshold_percent` | `5` | Remaining quota percentage (0–50) at or below which an `agy` account is treated as exhausted. |
+| `agy.active_account` | `"default"` | Preferred `agy` account profile name. |
 
 Colours accept `default`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`,
 `cyan`, `white` or a quoted hex value such as `"#dc2626"`. Named colours
@@ -56,14 +65,37 @@ and makes no model requests. Minimum versions have yet to be established.
 | --- | --- | --- | --- | --- |
 | `claude` | 2.1.355 | **c** | Yes, with a thread ID | Local JSONL |
 | `codex` | 0.179.0 | **d** | Yes, with a thread ID | SQLite and rollout files |
-| `opencode` | 2.5.1 | **o** | Reviewed handoff | Visible prompt fallback, no token totals |
-| `agy` | 1.6.1 | **a** | Reviewed handoff | Visible prompt fallback, no token totals |
+| `opencode` | 2.6.7 | **o** | Reviewed handoff | SQLite `opencode.db` (`session_v2`/`session_message`/`session_part`) + export fallback |
+| `agy` | 1.6.4 | **a** | Reviewed handoff | Local `transcript.jsonl` + `lsof` thread detection + `agy usage --json` |
+| `grok` | 2.0.25 | **g** | Yes, with a thread ID | `grok export` Markdown + `grok usage` |
 
-All four built-ins support interactive launch, resume, model selection,
-worker execution and [MCP](mcp.md). Effort options depend on the model.
+All five built-ins support interactive launch, resume, model selection,
+worker execution, transcripts, token usage, `/compact` auto-compaction and [MCP](mcp.md). Effort options depend on the model.
 OpenCode opens the full UI for the CLI default and mini for a chosen model.
-agy requires an enabled AIMux entry in its MCP registry. When native fork
+agy and Grok use enabled AIMux entries in their user MCP registries. When native fork
 is unavailable, review the proposed excerpt before sharing it.
+
+### Multiple `agy` accounts and limit failover
+
+AIMux can rotate across multiple isolated `agy` accounts when one hits its
+5-hour or weekly quota limit. Each additional account gets its own isolated
+`$HOME/.gemini` directory under `$XDG_DATA_HOME/aimux/accounts/agy/<name>`
+while symlinking your host dotfiles (`.gitconfig`, `.ssh`, `.npmrc`, etc.)
+and copying `mcp_config.json` so tools and AIMux MCP continue to work.
+
+```sh
+aimux accounts add work          # create profile and run `agy login`
+aimux accounts add personal      # add another backup account
+aimux accounts list              # inspect live 5h/weekly remaining quota
+aimux accounts use work          # switch the default account
+aimux accounts next              # rotate to the next healthy account
+```
+
+Inside the sidebar, press **A** to open the live `agy` account switcher, view
+remaining quota across accounts, or press **s** to hot-swap an `agy` pane to
+another account while carrying over a compacted conversation checkpoint. When
+`agy.auto_switch = true`, AIMux also rotates automatically if an interactive
+`agy` pane or worker hits a quota limit.
 
 ### Authentication and billing
 

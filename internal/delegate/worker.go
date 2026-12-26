@@ -137,26 +137,70 @@ func (c Caller) launchWorker(ctx context.Context, child agent.Lineage, in taskRe
 }
 
 func workerCommand(ctx context.Context, providerID, task string, choice provider.Choice) (*exec.Cmd, error) {
+	cmd, _, err := workerCommandForAccount(ctx, providerID, task, choice, "")
+	return cmd, err
+}
+
+func workerCommandForAccount(ctx context.Context, providerID, task string, choice provider.Choice, agyAccount string) (*exec.Cmd, string, error) {
 	prompt := "Delegated coding task in this worktree. Stay in this checkout. Report findings and changes when done.\n\n" + task
 	adapter, ok := provider.Builtin(providerID).(provider.Worker)
 	if !ok {
-		return nil, errors.New("unsupported worker provider")
+		return nil, "", errors.New("unsupported worker provider")
 	}
 	args, err := adapter.WorkerArgs(prompt, choice)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	cmd := exec.CommandContext(ctx, providerID, args...)
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, errors.New("cannot load AIMux billing settings. Check aimux doctor")
+		return nil, "", errors.New("cannot load AIMux billing settings. Check aimux doctor")
 	}
 	allow := cfg.AllowAPI(providerID, true)
+	cmd.Args = provider.PermissionArgs(providerID, cmd.Args, cfg.PermissionMode(providerID), true)
+	cmd.Args = provider.CompactionArgs(providerID, cmd.Args, cfg.Compaction.Policy(), true)
 	cmd.Env = provider.Environment(providerID, allow)
+	cmd.Env = provider.CompactionEnv(providerID, cmd.Env, cfg.Compaction.Policy())
+	usedAccount := ""
+	if providerID == "agy" {
+		account := provider.ActiveAgyAccount(cfg.Agy.Accounts, cfg.Agy.ActiveAccount)
+		if agyAccount != "" {
+			for _, a := range provider.ResolveAgyAccounts(cfg.Agy.Accounts) {
+				if a.Name == agyAccount {
+					account = a
+					break
+				}
+			}
+		} else if cfg.Agy.AutoSwitch {
+			needSwitch := false
+			if _, limited := provider.AccountCooldown(account.Name); limited {
+				needSwitch = true
+			} else if len(provider.ResolveAgyAccounts(cfg.Agy.Accounts)) > 1 {
+				if q, qErr := provider.CheckAgyQuota(ctx, cmd.Path, account, allow); qErr == nil && q.Exhausted(choice.ID, cfg.Agy.SwitchThresholdPercent) {
+					_ = provider.MarkAgyAccountLimited(account.Name, q.ResetAt)
+					needSwitch = true
+				}
+			}
+			if needSwitch {
+				if next, _, ok := provider.NextHealthyAgyAccount(ctx, cmd.Path, account.Name, choice.ID, cfg.Agy.Accounts, cfg.Agy.SwitchThresholdPercent, allow); ok {
+					account = next
+					_, _ = provider.SetActiveAgyAccount(account.Name, cfg.Agy.Accounts)
+				}
+			}
+		}
+		usedAccount = account.Name
+		if pane := os.Getenv("TMUX_PANE"); tmux.PaneID.MatchString(pane) && usedAccount != "" {
+			_ = tmux.Run("set-option", "-p", "-t", pane, "@aimux_account", usedAccount)
+		}
+		cmd.Env, err = provider.AgyAccountEnv(cmd.Env, account)
+		if err != nil {
+			return nil, usedAccount, err
+		}
+	}
 	if !allow {
 		source := provider.CheckAuth(ctx, providerID, cmd.Path, choice.ID, cmd.Env)
 		if source == provider.API || source == provider.SignedOut {
-			return nil, errors.New(source.Warning())
+			return nil, usedAccount, errors.New(source.Warning())
 		}
 		if warning := source.Warning(); warning != "" {
 			fmt.Println("AIMux ·", warning)
@@ -165,7 +209,7 @@ func workerCommand(ctx context.Context, providerID, task string, choice provider
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
-	return cmd, nil
+	return cmd, usedAccount, nil
 }
 
 // Bound the result in memory even when a provider prints a large log.
@@ -280,7 +324,7 @@ func workerTurn() error {
 	fmt.Println("\nWorking…")
 	var diagnostic outputTail
 	output := workerStream{pane: pane}
-	cmd, err := workerCommand(ctx, providerID, task, record.Choice)
+	cmd, usedAccount, err := workerCommandForAccount(ctx, providerID, task, record.Choice, "")
 	if err == nil {
 		stopProgress := output.startProgress()
 		output.report("Starting " + provider.DisplayName(providerID))
@@ -290,6 +334,41 @@ func workerTurn() error {
 		stopProgress()
 	}
 	status, result := output.outcome(ctx, err, diagnostic, key != "")
+	// Automatic agy account failover with compacted context rollover when a
+	// subagent/worker hits quota or rate limits.
+	if providerID == "agy" && status == "failed" && ctx.Err() == nil && (provider.IsQuotaLimitError(result) || provider.IsQuotaLimitError(diagnostic.text())) {
+		if cfg, cfgErr := config.Load(); cfgErr == nil && cfg.Agy.AutoSwitch {
+			path, _ := exec.LookPath("agy")
+			allow := cfg.AllowAPI("agy", true)
+			var resetAt time.Time
+			for _, acct := range provider.ResolveAgyAccounts(cfg.Agy.Accounts) {
+				if acct.Name == usedAccount {
+					if q, qErr := provider.CheckAgyQuota(ctx, path, acct, allow); qErr == nil {
+						resetAt = q.ResetAt
+					}
+					break
+				}
+			}
+			_ = provider.MarkAgyAccountLimited(usedAccount, resetAt)
+			if next, _, ok := provider.NextHealthyAgyAccount(ctx, path, usedAccount, record.Choice.ID, cfg.Agy.Accounts, cfg.Agy.SwitchThresholdPercent, allow); ok {
+				_, _ = provider.SetActiveAgyAccount(next.Name, cfg.Agy.Accounts)
+				rolloverTask := buildWorkerRolloverTask(task, output.conversationID, output.recent, cfg.Compaction.MaxHandoffBytes)
+				fmt.Printf("\nAIMux · agy quota reached on %s · compacting context and switching to account %s…\n", usedAccount, next.Name)
+				diagnostic = nil
+				output = workerStream{pane: pane}
+				cmd, _, err = workerCommandForAccount(ctx, providerID, rolloverTask, record.Choice, next.Name)
+				if err == nil {
+					stopProgress := output.startProgress()
+					output.report("Rollover agy (" + next.Name + ")")
+					cmd.Stdout = &output
+					cmd.Stderr = &diagnostic
+					err = cmd.Run()
+					stopProgress()
+				}
+				status, result = output.outcome(ctx, err, diagnostic, key != "")
+			}
+		}
+	}
 	if key == "" && status == "failed" {
 		// Save the exact failed turn before publishing its terminal state.
 		// Do not put MCP prompts in manual task history or tool results.
@@ -358,4 +437,60 @@ func (s *workerStream) outcome(ctx context.Context, err error, diagnostic output
 
 func redactWorkerError(message string) string {
 	return provider.RedactCredentials(message)
+}
+
+// buildWorkerRolloverTask compacts partial work from an agy worker that hit a
+// quota limit (transcript checkpoint, recent actions, and worktree diff) so the
+// replacement account continues cleanly without repeating finished edits.
+func buildWorkerRolloverTask(originalTask, convID string, recent []string, maxBytes int) string {
+	if maxBytes <= 0 {
+		maxBytes = 6000
+	}
+	var parts []string
+	if dir, err := os.Getwd(); err == nil && dir != "" {
+		if summary := workerCheckoutSummary(dir); summary != "" {
+			parts = append(parts, summary)
+		}
+	}
+	if len(recent) > 0 {
+		steps := make([]string, 0, len(recent))
+		for i := len(recent) - 1; i >= 0; i-- {
+			if s := strings.TrimSpace(recent[i]); s != "" {
+				steps = append(steps, "- "+s)
+			}
+		}
+		if len(steps) > 0 {
+			parts = append(parts, "Recent actions before quota switch:\n"+strings.Join(steps, "\n"))
+		}
+	}
+	if convID != "" {
+		if turns := provider.TranscriptTurns("agy", convID); len(turns) > 0 {
+			if compacted := provider.CompactTranscript(turns, maxBytes); compacted != "" {
+				parts = append(parts, compacted)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return originalTask
+	}
+	return originalTask + "\n\n[Account rollover checkpoint — the previous agy account reached its quota limit mid-task. Review the compacted state below, keep existing worktree edits, and finish the remaining work.]\n\n" + strings.Join(parts, "\n\n")
+}
+
+func workerCheckoutSummary(dir string) string {
+	var lines []string
+	if status, err := worktree.Git(dir, nil, "status", "--short"); err == nil {
+		if s := strings.TrimSpace(string(status)); s != "" {
+			rows := strings.Split(s, "\n")
+			if len(rows) > 15 {
+				rows = append(rows[:15], fmt.Sprintf("... (+%d more files)", len(rows)-15))
+			}
+			lines = append(lines, "Modified files in this worktree:\n"+strings.Join(rows, "\n"))
+		}
+	}
+	if diffStat, err := worktree.Git(dir, nil, "diff", "--shortstat"); err == nil {
+		if s := strings.TrimSpace(string(diffStat)); s != "" {
+			lines = append(lines, "Unstaged diff: "+s)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

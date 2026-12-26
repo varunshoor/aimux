@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/varunshoor/aimux/internal/config"
 	"github.com/varunshoor/aimux/internal/provider"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -98,5 +99,27 @@ func TestDelegationDiscovery(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubagentDefaultsAndRollover(t *testing.T) {
+	sub := config.Subagents{
+		Workers: []config.SubagentWorker{
+			{Provider: "agy", Model: "gemini-4-neon-low", Label: "Neon Low"},
+			{Provider: "agy", Model: "gemini-helium-xhigh", Label: "Helium XHigh"},
+		},
+	}
+	inst := subagentInstructions(sub)
+	if !strings.Contains(inst, `gemini-4-neon-low`) || !strings.Contains(inst, `gemini-helium-xhigh`) {
+		t.Fatalf("missing subagent instructions: %s", inst)
+	}
+	w := Worker{}
+	applySubagentDefaults(&w, sub)
+	if w.Provider != "agy" || w.Model != "gemini-4-neon-low" {
+		t.Fatalf("unexpected defaulted worker: %+v", w)
+	}
+	rollover := buildWorkerRolloverTask("Fix parser", "", []string{"Edit parser.go", "Run go"}, 4000)
+	if !strings.Contains(rollover, "Fix parser") || !strings.Contains(rollover, "Account rollover checkpoint") || !strings.Contains(rollover, "Edit parser.go") {
+		t.Fatalf("unexpected rollover prompt:\n%s", rollover)
 	}
 }

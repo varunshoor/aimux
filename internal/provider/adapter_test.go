@@ -16,7 +16,7 @@ func TestProviderDiscovery(t *testing.T) {
 	if got := commands.Available(); len(got) != 0 {
 		t.Fatal(got)
 	}
-	for _, id := range []string{"codex", "claude", "agy", "opencode", "example"} {
+	for _, id := range []string{"codex", "claude", "agy", "opencode", "grok", "example"} {
 		if err := os.WriteFile(filepath.Join(dir, id), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -28,7 +28,7 @@ func TestProviderDiscovery(t *testing.T) {
 		}
 	}
 	ids := commands.Available()
-	if !slices.Equal(ids, []string{"claude", "codex", "opencode", "agy", "custom.demo"}) || commands.Startup("demo", ids) != "custom.demo" || commands.Startup("missing", ids) != "claude" {
+	if !slices.Equal(ids, []string{"claude", "codex", "opencode", "agy", "grok", "custom.demo"}) || commands.Startup("demo", ids) != "custom.demo" || commands.Startup("missing", ids) != "claude" {
 		t.Fatal(ids)
 	}
 	path, args, env, err := commands.Resolve("custom.demo", Choice{}, nil)
@@ -63,7 +63,7 @@ func TestBuiltinCapabilities(t *testing.T) {
 			t.Fatal(args, err)
 		}
 		n, native := a.(NativeFork)
-		if native != (id == "claude" || id == "codex") || native && n.ForkArgs("--all", "") != nil {
+		if native != (id == "claude" || id == "codex" || id == "grok") || native && n.ForkArgs("--all", "") != nil {
 			t.Fatal(id)
 		}
 	}

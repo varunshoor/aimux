@@ -2,9 +2,28 @@
 # A Nerd Font theme with every setting. Without a patched font, set icons = "unicode".
 [general]
 default_provider = "claude"
+# Optional default orchestrator model and reasoning effort:
+# default_model = "gpt-6.3-astra"
+# default_effort = "high"
 sidebar_width = 28
 typing_guard = true # Catch accidental typing in the sidebar
 icons = "nerd" # unicode (default), ascii, nerd
+
+# Optional default subagent/swarm configuration (either uniform default_* or explicit [[subagents.workers]]):
+# [[subagents.workers]]
+# provider = "agy"
+# model = "gemini-4-neon-low"
+# label = "Neon Low"
+#
+# [[subagents.workers]]
+# provider = "agy"
+# model = "gemini-helium-xhigh"
+# label = "Helium XHigh"
+
+# Optional per-provider permission presets (default, approve_for_me, bypass):
+# [permissions]
+# codex = "approve_for_me"
+# agy = "bypass"
 
 [theme]
 accent = "cyan"
@@ -33,6 +52,25 @@ claude_use_api_key = false
 [notifications]
 native = true
 tmux = true
+
+[compaction]
+enabled = true
+threshold_percent = 80
+max_context_tokens = 200000
+# Optional explicit agy auto-compact override (e.g. "80%" or "300K").
+agy_override = ""
+auto_compact_on_handoff = true
+max_handoff_bytes = 6000
+
+[agy]
+# Automatically switch to the next healthy agy account when quota limits hit.
+auto_switch = true
+switch_threshold_percent = 5
+active_account = "default"
+
+# Register additional agy accounts via `aimux accounts add <name>` or here:
+# [agy.accounts.work]
+# priority = 1
 
 # Optional interactive command. Arguments are literal strings.
 # [providers.mytool]

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/varunshoor/aimux/internal/agent"
+	"github.com/varunshoor/aimux/internal/config"
 	"github.com/varunshoor/aimux/internal/delegate"
 	"github.com/varunshoor/aimux/internal/provider"
 	"github.com/varunshoor/aimux/internal/store"
@@ -46,7 +47,7 @@ type swarmPage struct {
 
 type swarmStarted struct{ err error }
 
-func swarmPrefs(dir string) swarmSetup {
+func swarmPrefs(dir string, sub config.Subagents) swarmSetup {
 	var s swarmSetup
 	raw, err := os.ReadFile(filepath.Join(provider.PrefDir(dir), "swarm.json"))
 	if err == nil && json.Unmarshal(raw, &s) == nil && len(s.Slots) >= 4 && len(s.Slots) <= 7 && s.request("test").Validate() == nil {
@@ -62,6 +63,44 @@ func swarmPrefs(dir string) swarmSetup {
 	}
 	s = swarmSetup{Mode: "compete"}
 	prefs, _ := provider.LoadPreferences(dir)
+	if resolved := sub.ResolvedWorkers(); len(resolved) >= 2 {
+		// Place the first configured worker for each provider into its canonical
+		// row, and append any additional same-provider workers as extra rows.
+		primary := map[string]config.SubagentWorker{}
+		var extras []config.SubagentWorker
+		for _, w := range resolved {
+			if !slices.Contains(provider.Names, w.Provider) {
+				continue
+			}
+			if _, taken := primary[w.Provider]; !taken {
+				primary[w.Provider] = w
+			} else {
+				extras = append(extras, w)
+			}
+		}
+		for _, p := range provider.Names {
+			if w, ok := primary[p]; ok {
+				ch := provider.Choice{ID: w.Model, Effort: w.Effort}
+				if ch == (provider.Choice{}) {
+					ch = prefs[p]
+				}
+				s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: ch.ID, Effort: ch.Effort, Label: w.Label}, true})
+			} else {
+				s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: prefs[p].ID, Effort: prefs[p].Effort}, false})
+			}
+		}
+		for _, w := range extras {
+			if len(s.Slots) >= 7 {
+				break
+			}
+			ch := provider.Choice{ID: w.Model, Effort: w.Effort}
+			if ch == (provider.Choice{}) {
+				ch = prefs[w.Provider]
+			}
+			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: w.Provider, Model: ch.ID, Effort: ch.Effort, Label: w.Label}, true})
+		}
+		return s
+	}
 	for i, p := range provider.Names {
 		s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: prefs[p].ID, Effort: prefs[p].Effort}, i < 2})
 	}
@@ -122,7 +161,7 @@ func (m *model) openSwarm(action string) error {
 	if !m.settings().Worktrees.Enabled {
 		return errors.New("worktrees disabled")
 	}
-	p.setup = swarmPrefs(m.Dir)
+	p.setup = swarmPrefs(m.Dir, m.settings().Subagents)
 	available := m.workers()
 	for i, slot := range p.setup.Slots {
 		if !slices.Contains(available, slot.Provider) {

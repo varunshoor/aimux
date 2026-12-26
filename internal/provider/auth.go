@@ -19,6 +19,7 @@ var apiEnv = map[string][]string{
 	"codex":    {"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_API_KEY_PATH"},
 	"agy":      {"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "ANTIGRAVITY_API_KEY", "AGY_API_KEY"},
 	"opencode": {"OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_AUTH_CONTENT", "OPENROUTER_API_KEY", "GROQ_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY", "AZURE_OPENAI_API_KEY"},
+	"grok":     {"XAI_API_KEY", "GROK_API_KEY", "XAI_MANAGEMENT_API_KEY", "GROK_AUTH_TOKEN"},
 }
 
 // OpenCode can use keys from multiple vendors. The other opt-ins cover
@@ -63,13 +64,14 @@ const (
 	ClaudeLogin AuthSource = "Claude account"
 	ChatGPT     AuthSource = "ChatGPT"
 	GoogleLogin AuthSource = "Google account"
+	GrokLogin   AuthSource = "Grok account"
 	ModelLogin  AuthSource = "model-specific login unverified"
 	OAuth       AuthSource = "OAuth (plan unverified)"
 )
 
 func (s AuthSource) Warning() string {
 	switch s {
-	case ClaudeLogin, ChatGPT, GoogleLogin:
+	case ClaudeLogin, ChatGPT, GoogleLogin, GrokLogin:
 		return ""
 	case API:
 		return "API billing blocked. Sign in with a subscription or add this provider to billing.allow_api_keys"
@@ -89,6 +91,8 @@ func CheckAuth(ctx context.Context, id, path, model string, env []string) AuthSo
 		args = []string{"login", "status"}
 	case "agy":
 		args = []string{"login", "--status"}
+	case "grok":
+		args = []string{"whoami", "--format", "json"}
 	case "opencode":
 		// An inline key can override the login reported by auth list.
 		var cfg struct {
@@ -122,7 +126,7 @@ func CheckAuth(ctx context.Context, id, path, model string, env []string) AuthSo
 	// stderr. Codex writes its sign-in status on stderr.
 	var out []byte
 	var err error
-	if id == "claude" {
+	if id == "claude" || id == "grok" {
 		out, err = cmd.Output()
 	} else {
 		out, err = cmd.CombinedOutput()
@@ -181,6 +185,33 @@ func parseAuth(id, model, output string, ok bool) AuthSource {
 			}
 		}
 		return source
+	case "grok":
+		var s struct {
+			Status          string
+			IsAuthenticated *bool  `json:"isAuthenticated"`
+			AuthMethod      string `json:"authMethod"`
+			APIKeySource    string `json:"apiKeySource"`
+		}
+		if json.Unmarshal([]byte(output), &s) == nil && (s.IsAuthenticated != nil || s.Status != "") {
+			method := strings.ToLower(s.AuthMethod)
+			if strings.Contains(method, "api_key") || strings.Contains(method, "api key") || (s.APIKeySource != "" && s.APIKeySource != "none") {
+				return API
+			}
+			if (s.IsAuthenticated != nil && !*s.IsAuthenticated) || strings.EqualFold(s.Status, "unauthenticated") {
+				return SignedOut
+			}
+			if ok && (s.IsAuthenticated != nil && *s.IsAuthenticated || strings.EqualFold(s.Status, "authenticated")) {
+				return GrokLogin
+			}
+		}
+		switch {
+		case strings.Contains(text, "api key"), strings.Contains(text, "api_key"):
+			return API
+		case strings.Contains(text, "not logged in"), strings.Contains(text, "unauthenticated"):
+			return SignedOut
+		case ok && (strings.Contains(text, "logged in") || strings.Contains(text, "signed in")):
+			return GrokLogin
+		}
 	}
 	return Unknown
 }

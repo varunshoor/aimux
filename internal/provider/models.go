@@ -161,6 +161,33 @@ func Catalog(provider string, data []byte) []Option {
 			}
 			add(id, label)
 		}
+	case "grok":
+		for line := range strings.SplitSeq(ansi.Strip(string(data)), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			lower := strings.ToLower(line)
+			if strings.HasPrefix(lower, "available models") || strings.HasPrefix(lower, "default model") || strings.HasPrefix(lower, "you are not authenticated") || strings.HasPrefix(lower, "warning:") {
+				continue
+			}
+			if id, label, ok := strings.Cut(line, "\t"); ok {
+				add(strings.TrimSpace(id), strings.TrimSpace(label))
+				continue
+			}
+			line = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(line, "* "), "- "))
+			id, rest, hasRest := strings.Cut(line, " ")
+			label := id
+			if hasRest {
+				rest = strings.TrimSpace(rest)
+				if strings.HasPrefix(rest, "(") && strings.HasSuffix(rest, ")") {
+					label = strings.TrimSpace(rest[1 : len(rest)-1])
+				} else if rest != "" {
+					label = rest
+				}
+			}
+			add(id, label)
+		}
 	}
 	return options
 }
@@ -183,6 +210,8 @@ func DiscoverModels(ctx context.Context, provider, dir string) []Option {
 		}
 		args = []string{"debug", "models", "--bundled"}
 	case "agy":
+		args = []string{"models"}
+	case "grok":
 		args = []string{"models"}
 	case "opencode":
 		// A cold OpenCode service may return an empty snapshot until plugins settle.

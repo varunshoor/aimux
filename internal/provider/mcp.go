@@ -32,6 +32,8 @@ func WithMCP(provider string, flags []string) ([]string, []string, error) {
 	case "agy":
 		// agy reads MCP servers from its user registry, not --settings.
 		flags = append(flags, "--no-server")
+	case "grok":
+		// grok reads MCP servers from its user registry (~/.grok).
 	}
 	return flags, nil, nil
 }

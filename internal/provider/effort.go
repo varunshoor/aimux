@@ -64,6 +64,11 @@ func (c Choice) Flags(provider string, flags []string) ([]string, error) {
 		if !slices.Contains(cliLevels, level) {
 			return nil, errors.New("unsupported Claude effort")
 		}
+	case "grok":
+		if !slices.Contains(cliLevels, level) {
+			return nil, errors.New("unsupported Grok effort")
+		}
+		return ModelFlags(provider, id, append([]string{"--reasoning-effort", level}, flags...))
 	default:
 		return nil, errors.New("unknown provider")
 	}
@@ -117,6 +122,10 @@ func (o Option) Efforts(provider string) []string {
 	case "agy":
 		if len(o.Variants) == 0 {
 			return agyLevels
+		}
+	case "grok":
+		if o.Levels == nil {
+			return []string{"low", "medium", "high", "xhigh"}
 		}
 	}
 	return o.Levels

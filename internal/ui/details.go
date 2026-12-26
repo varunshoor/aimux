@@ -102,6 +102,21 @@ func (m *model) openDetails() tea.Cmd {
 		if effort, err := tmux.Output("show-options", "-pqv", "-t", a.Pane, "@aimux_effort"); err == nil {
 			info.field("Launch effort", effort)
 		}
+		if a.Provider == "agy" {
+			acct := a.Account
+			if acct == "" {
+				acct, _ = tmux.Output("show-options", "-pqv", "-t", a.Pane, "@aimux_account")
+			}
+			if acct != "" {
+				info.field("Account", acct)
+			}
+		}
+		if o.ContextPercent >= 0 && o.ContextPercent <= 100 && (o.ContextPercent > 0 || o.LimitReached) {
+			info.field("Context", fmt.Sprintf("%d%%", o.ContextPercent))
+		}
+		if o.LimitReached {
+			info.field("Quota", "Limit reached")
+		}
 		info.field("Group", a.Fork.Title)
 		if a.JobState != "" {
 			if a.Fork.TaskKey != "" {
@@ -122,6 +137,25 @@ func (m *model) openDetails() tea.Cmd {
 		if _, ok := provider.Builtin(a.Provider).(provider.UsageReader); ok {
 			info.add(heading, "Usage")
 			info.usage(ctx, a.Provider, id)
+		}
+		if a.Provider == "agy" {
+			acctName := a.Account
+			if acctName == "" {
+				acctName = provider.ActiveAgyAccount(m.settings().Agy.Accounts, m.settings().Agy.ActiveAccount).Name
+			}
+			for _, acct := range provider.ResolveAgyAccounts(m.settings().Agy.Accounts) {
+				if acct.Name == acctName {
+					if q, err := provider.CheckAgyQuota(ctx, "", acct, m.settings().AllowAPI("agy", false)); err == nil && q.SignedIn {
+						if q.HasGemini {
+							info.add("0", fmt.Sprintf("Gemini quota  5h %.0f%%  wk %.0f%%", q.Gemini5h*100, q.GeminiWeekly*100))
+						}
+						if q.Has3P {
+							info.add("0", fmt.Sprintf("3P quota      5h %.0f%%  wk %.0f%%", q.ThirdParty5h*100, q.ThirdPartyWk*100))
+						}
+					}
+					break
+				}
+			}
 		}
 		info.add(heading, "Process")
 		info.field("Session ID", id)

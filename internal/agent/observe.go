@@ -13,6 +13,8 @@ import (
 // Observation records one poll of a pane without retaining its screen contents.
 type Observation struct {
 	Status, Title, Thread string
+	ContextPercent        int
+	LimitReached          bool
 	checksum              uint32
 	changed               time.Time
 }
@@ -25,7 +27,7 @@ func classify(screen, progress, native string, changed bool) string {
 	if termtext.ContainsAny(s, "do you trust", "yes, i trust", "would you like to run", "do you want to proceed", "allow once", "allow this", "waiting for approval", "approve this", "requires your approval", "permission required", "enter to confirm", "accept changes?", "press enter to continue", "would you like to make", "do you want to allow") || progress == "paused" || termtext.ContainsAny(native, "permission", "waiting", "attention", "blocked") {
 		return "Input"
 	}
-	if progress == "error" || native == "error" || termtext.ContainsAny(s, "api error:", "authentication failed", "failed to authenticate", "connection failed:", "rate limit exceeded") {
+	if progress == "error" || native == "error" || provider.IsQuotaLimitError(screen) || termtext.ContainsAny(s, "api error:", "authentication failed", "failed to authenticate", "connection failed:", "rate limit exceeded") {
 		return "Error"
 	}
 	if native == "busy" || native == "working" || native == "running" || progress == "normal" || progress == "indeterminate" || termtext.ContainsAny(s, "esc to interrupt", "esc to cancel", "ctrl+c to interrupt", "ctrl+c to cancel", "esc interrupt", "press esc to stop") {
@@ -87,6 +89,8 @@ func Inspect(a Agent, dir string, prev Observation) Observation {
 	lines := strings.Split(strings.TrimSpace(screen), "\n")
 	tail := strings.Join(lines[max(0, len(lines)-14):], "\n")
 	o.Status = classify(tail, a.Progress, native, time.Since(o.changed) < 3*time.Second)
+	o.ContextPercent = provider.ParseContextPercent(tail)
+	o.LimitReached = provider.IsQuotaLimitError(tail)
 	return o
 }
 

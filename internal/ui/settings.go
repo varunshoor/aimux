@@ -22,6 +22,17 @@ func (a appearance) settings() *config.Config {
 func newModel(c config.Config, d session.Desk) *model {
 	d.Width = c.General.SidebarWidth
 	d.Commands = c.Providers
+	d.DefaultChoices = provider.Preferences{}
+	for _, w := range c.Subagents.ResolvedWorkers() {
+		if w.Provider != "" && (w.Model != "" || w.Effort != "") {
+			if _, exists := d.DefaultChoices[w.Provider]; !exists {
+				d.DefaultChoices[w.Provider] = provider.Choice{ID: w.Model, Effort: w.Effort}
+			}
+		}
+	}
+	if c.General.DefaultProvider != "" && (c.General.DefaultModel != "" || c.General.DefaultEffort != "") {
+		d.DefaultChoices[c.General.DefaultProvider] = provider.Choice{ID: c.General.DefaultModel, Effort: c.General.DefaultEffort}
+	}
 	return &model{Desk: d, bindings: readBindings(d.Session), appearance: appearance{&c}, available: c.Providers.Available()}
 }
 
@@ -51,7 +62,11 @@ func (m *model) launchHints() [2]string {
 	var lines [2]string
 	for i, id := range provider.Names {
 		if slices.Contains(m.providers(), id) {
-			lines[i/2] += shortcuts[i] + " " + provider.DisplayName(id) + " "
+			row := 0
+			if i >= 2 {
+				row = 1
+			}
+			lines[row] += shortcuts[i] + " " + provider.DisplayName(id) + " "
 		}
 	}
 	return lines
