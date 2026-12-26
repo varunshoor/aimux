@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -98,6 +99,9 @@ func CompactionEnv(providerID string, env []string, p CompactionPolicy) []string
 	}
 	if providerID == "agy" {
 		override := strings.TrimSpace(p.AgyOverride)
+		if override == "" && p.MaxContextTokens > 0 && p.MaxContextTokens != 200_000 {
+			override = strconv.FormatInt(p.MaxContextTokens, 10)
+		}
 		if override == "" && p.ThresholdPercent > 0 && p.ThresholdPercent < 100 {
 			override = fmt.Sprintf("%d%%", p.ThresholdPercent)
 		}
@@ -106,6 +110,76 @@ func CompactionEnv(providerID string, env []string, p CompactionPolicy) []string
 		}
 	}
 	return env
+}
+
+// CompactionArgs appends provider-specific CLI flags to enforce an explicit
+// token auto-compaction ceiling (such as 128000 tokens on Codex).
+func CompactionArgs(providerID string, argv []string, p CompactionPolicy, worker bool) []string {
+	if !p.Enabled || p.MaxContextTokens <= 0 || p.MaxContextTokens == 200_000 || len(argv) == 0 {
+		return argv
+	}
+	if providerID == "codex" {
+		flag := fmt.Sprintf("model_auto_compact_token_limit=%d", p.MaxContextTokens)
+		if slices.Contains(argv, flag) {
+			return argv
+		}
+		pos := 1
+		if worker && len(argv) > 1 && argv[1] == "exec" {
+			pos = 2
+		}
+		return slices.Insert(slices.Clone(argv), pos, "-c", flag)
+	}
+	return argv
+}
+
+// PermissionArgs adjusts provider launch arguments for a configured permission
+// preset ("bypass", "approve_for_me", or "auto").
+func PermissionArgs(providerID string, argv []string, mode string, worker bool) []string {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" || mode == "default" || len(argv) == 0 {
+		return argv
+	}
+	out := slices.Clone(argv)
+	switch providerID {
+	case "agy":
+		switch mode {
+		case "bypass":
+			if worker {
+				out = slices.DeleteFunc(out, func(arg string) bool { return arg == "--sandbox" })
+			}
+			if !slices.Contains(out, "--dangerously-skip-permissions") {
+				out = slices.Insert(out, 1, "--dangerously-skip-permissions")
+			}
+		case "approve_for_me", "approve-for-me", "auto":
+			if !worker && !slices.Contains(out, "--mode") {
+				out = slices.Insert(out, 1, "--mode", "auto")
+			}
+		}
+	case "codex":
+		pos := 1
+		if worker && len(out) > 1 && out[1] == "exec" {
+			pos = 2
+		}
+		switch mode {
+		case "approve_for_me", "approve-for-me", "auto":
+			if worker {
+				if !slices.Contains(out, "--approvals-reviewer") {
+					out = slices.Insert(out, pos, "--approvals-reviewer", "auto-review")
+				}
+			} else if !slices.Contains(out, "--approve-for-me") {
+				out = slices.Insert(out, pos, "--approve-for-me")
+			}
+		case "bypass":
+			if !slices.Contains(out, "--dangerously-bypass-approvals-and-sandbox") {
+				out = slices.Insert(out, pos, "--dangerously-bypass-approvals-and-sandbox")
+			}
+		}
+	case "claude":
+		if mode == "bypass" && !slices.Contains(out, "--dangerously-skip-permissions") {
+			out = slices.Insert(out, 1, "--dangerously-skip-permissions")
+		}
+	}
+	return out
 }
 
 // CompactCommand returns the interactive slash command to trigger in-session

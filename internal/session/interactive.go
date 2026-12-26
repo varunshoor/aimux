@@ -55,6 +55,8 @@ func ExecInteractive(id, model string, argv []string) error {
 	if id == "codex" {
 		argv = provider.CodexInteractiveArgs(argv, env)
 	}
+	argv = provider.PermissionArgs(id, argv, cfg.PermissionMode(id), false)
+	argv = provider.CompactionArgs(id, argv, cfg.Compaction.Policy(), false)
 	return syscall.Exec(path, argv, env)
 }
 

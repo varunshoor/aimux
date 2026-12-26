@@ -20,6 +20,7 @@ type Config struct {
 	Billing       Billing           `toml:"billing"`
 	General       General           `toml:"general"`
 	Subagents     Subagents         `toml:"subagents"`
+	Permissions   map[string]string `toml:"permissions"`
 	Theme         Theme             `toml:"theme"`
 	Worktrees     Worktrees         `toml:"worktrees"`
 	Workers       Workers           `toml:"workers"`
@@ -27,6 +28,14 @@ type Config struct {
 	Compaction    Compaction        `toml:"compaction"`
 	Agy           Agy               `toml:"agy"`
 	Providers     provider.Commands `toml:"providers"`
+}
+
+// PermissionMode returns the configured permission preset for a built-in provider.
+func (c Config) PermissionMode(id string) string {
+	if c.Permissions == nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(c.Permissions[id]))
 }
 
 type General struct {
@@ -299,6 +308,16 @@ func (c Config) validate() error {
 	}
 	if c.Agy.ActiveAccount != "" && !provider.ValidAccountName(c.Agy.ActiveAccount) {
 		return errors.New("agy.active_account: expected a valid account name")
+	}
+	for name, mode := range c.Permissions {
+		if !slices.Contains(provider.Names, name) {
+			return fmt.Errorf("permissions.%s: expected built-in provider name", name)
+		}
+		switch strings.ToLower(strings.TrimSpace(mode)) {
+		case "", "default", "bypass", "approve_for_me", "approve-for-me", "auto":
+		default:
+			return fmt.Errorf("permissions.%s: expected default, bypass, approve_for_me or auto", name)
+		}
 	}
 	for name, acc := range c.Agy.Accounts {
 		if !provider.ValidAccountName(name) {

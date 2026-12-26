@@ -69,6 +69,7 @@ func TestInvalid(t *testing.T) {
 		"compaction.threshold_percent": "5", "compaction.max_context_tokens": "100", "compaction.max_handoff_bytes": "100",
 		"agy.switch_threshold_percent": "60", "agy.active_account": `"bad/name"`, "agy.accounts.work.home": `"relative/path"`,
 		"subagents.default_provider": `"unknown"`, "subagents.default_count": "5",
+		"permissions.codex": `"invalid_mode"`, "permissions.unknown": `"bypass"`,
 		"providers.other.executable": `"./from-project"`, "unknown.option": "1",
 	} {
 		if err := os.WriteFile(path, []byte(key+"="+value), 0600); err != nil {

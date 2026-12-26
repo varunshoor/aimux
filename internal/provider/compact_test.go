@@ -75,3 +75,31 @@ func TestContextUtilization(t *testing.T) {
 		t.Fatalf("grok compact cmd: %q", got)
 	}
 }
+
+func TestPermissionAndCompactionArgs(t *testing.T) {
+	agyWorker := PermissionArgs("agy", []string{"agy", "--sandbox", "--no-server", "--print", "hi"}, "bypass", true)
+	if slices.Contains(agyWorker, "--sandbox") || !slices.Contains(agyWorker, "--dangerously-skip-permissions") {
+		t.Fatalf("unexpected agy bypass worker args: %v", agyWorker)
+	}
+	agyInt := PermissionArgs("agy", []string{"agy", "--no-server"}, "bypass", false)
+	if !slices.Contains(agyInt, "--dangerously-skip-permissions") {
+		t.Fatalf("unexpected agy bypass interactive args: %v", agyInt)
+	}
+
+	codexInt := PermissionArgs("codex", []string{"codex", "--model", "gpt-6.3-astra"}, "approve_for_me", false)
+	codexInt = CompactionArgs("codex", codexInt, CompactionPolicy{Enabled: true, MaxContextTokens: 128000}, false)
+	if !slices.Contains(codexInt, "--approve-for-me") || !slices.Contains(codexInt, "model_auto_compact_token_limit=128000") {
+		t.Fatalf("unexpected codex interactive args: %v", codexInt)
+	}
+
+	codexWorker := PermissionArgs("codex", []string{"codex", "exec", "--json", "task"}, "approve_for_me", true)
+	codexWorker = CompactionArgs("codex", codexWorker, CompactionPolicy{Enabled: true, MaxContextTokens: 128000}, true)
+	if codexWorker[1] != "exec" || !slices.Contains(codexWorker, "--approvals-reviewer") || !slices.Contains(codexWorker, "auto-review") || !slices.Contains(codexWorker, "model_auto_compact_token_limit=128000") {
+		t.Fatalf("unexpected codex worker args: %v", codexWorker)
+	}
+
+	env := CompactionEnv("agy", []string{"PATH=/usr/bin"}, CompactionPolicy{Enabled: true, MaxContextTokens: 128000})
+	if !slices.Contains(env, "AGY_CLI_AUTO_COMPACT_OVERRIDE=128000") {
+		t.Fatalf("expected 128000 agy override: %v", env)
+	}
+}

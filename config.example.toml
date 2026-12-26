@@ -20,6 +20,11 @@ icons = "nerd" # unicode (default), ascii, nerd
 # model = "gemini-helium-xhigh"
 # label = "Helium XHigh"
 
+# Optional per-provider permission presets (default, approve_for_me, bypass):
+# [permissions]
+# codex = "approve_for_me"
+# agy = "bypass"
+
 [theme]
 accent = "cyan"
 shortcut = "magenta"

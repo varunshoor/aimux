@@ -157,6 +157,8 @@ func workerCommandForAccount(ctx context.Context, providerID, task string, choic
 		return nil, "", errors.New("cannot load AIMux billing settings. Check aimux doctor")
 	}
 	allow := cfg.AllowAPI(providerID, true)
+	cmd.Args = provider.PermissionArgs(providerID, cmd.Args, cfg.PermissionMode(providerID), true)
+	cmd.Args = provider.CompactionArgs(providerID, cmd.Args, cfg.Compaction.Policy(), true)
 	cmd.Env = provider.Environment(providerID, allow)
 	cmd.Env = provider.CompactionEnv(providerID, cmd.Env, cfg.Compaction.Policy())
 	usedAccount := ""
