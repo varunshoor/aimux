@@ -38,11 +38,43 @@ type General struct {
 	Icons           string `toml:"icons"`
 }
 
+type SubagentWorker struct {
+	Provider string `toml:"provider"`
+	Model    string `toml:"model"`
+	Effort   string `toml:"effort"`
+	Label    string `toml:"label"`
+}
+
 type Subagents struct {
-	DefaultProvider string `toml:"default_provider"`
-	DefaultModel    string `toml:"default_model"`
-	DefaultEffort   string `toml:"default_effort"`
-	DefaultCount    int    `toml:"default_count"`
+	DefaultProvider string           `toml:"default_provider"`
+	DefaultModel    string           `toml:"default_model"`
+	DefaultEffort   string           `toml:"default_effort"`
+	DefaultCount    int              `toml:"default_count"`
+	Workers         []SubagentWorker `toml:"workers"`
+}
+
+// ResolvedWorkers returns the configured default subagent lineup, preferring
+// explicit [[subagents.workers]] entries over scalar default_* fields.
+func (s Subagents) ResolvedWorkers() []SubagentWorker {
+	if len(s.Workers) > 0 {
+		return slices.Clone(s.Workers)
+	}
+	if s.DefaultProvider == "" {
+		return nil
+	}
+	count := s.DefaultCount
+	if count <= 0 {
+		count = 1
+	}
+	out := make([]SubagentWorker, 0, count)
+	for range count {
+		out = append(out, SubagentWorker{
+			Provider: s.DefaultProvider,
+			Model:    s.DefaultModel,
+			Effort:   s.DefaultEffort,
+		})
+	}
+	return out
 }
 
 type Theme struct {
@@ -216,6 +248,18 @@ func (c Config) validate() error {
 	}
 	if c.Subagents.DefaultCount != 0 && (c.Subagents.DefaultCount < 1 || c.Subagents.DefaultCount > 4) {
 		return errors.New("subagents.default_count: expected an integer from 1 to 4")
+	}
+	if len(c.Subagents.Workers) > 4 {
+		return errors.New("subagents.workers: at most 4 default workers allowed")
+	}
+	for i, w := range c.Subagents.Workers {
+		if !slices.Contains(provider.Names, w.Provider) {
+			return fmt.Errorf("subagents.workers[%d].provider: expected claude, codex, opencode, agy or grok", i)
+		}
+		choice := provider.Choice{ID: w.Model, Effort: w.Effort}
+		if _, err := choice.Flags(w.Provider, nil); err != nil {
+			return fmt.Errorf("subagents.workers[%d]: %w", i, err)
+		}
 	}
 	if w := c.General.SidebarWidth; w < 12 || w > 60 {
 		return errors.New("general.sidebar_width: expected an integer from 12 to 60")

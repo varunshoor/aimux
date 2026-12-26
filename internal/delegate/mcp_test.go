@@ -103,13 +103,19 @@ func TestDelegationDiscovery(t *testing.T) {
 }
 
 func TestSubagentDefaultsAndRollover(t *testing.T) {
-	sub := config.Subagents{DefaultProvider: "agy", DefaultModel: "gemini-4-neon-medium", DefaultCount: 2}
-	if !strings.Contains(subagentInstructions(sub), `2 parallel workers with provider="agy", model="gemini-4-neon-medium"`) {
-		t.Fatal("missing subagent instructions")
+	sub := config.Subagents{
+		Workers: []config.SubagentWorker{
+			{Provider: "agy", Model: "gemini-4-neon-low", Label: "Neon Low"},
+			{Provider: "agy", Model: "gemini-helium-xhigh", Label: "Helium XHigh"},
+		},
+	}
+	inst := subagentInstructions(sub)
+	if !strings.Contains(inst, `gemini-4-neon-low`) || !strings.Contains(inst, `gemini-helium-xhigh`) {
+		t.Fatalf("missing subagent instructions: %s", inst)
 	}
 	w := Worker{}
 	applySubagentDefaults(&w, sub)
-	if w.Provider != "agy" || w.Model != "gemini-4-neon-medium" {
+	if w.Provider != "agy" || w.Model != "gemini-4-neon-low" {
 		t.Fatalf("unexpected defaulted worker: %+v", w)
 	}
 	rollover := buildWorkerRolloverTask("Fix parser", "", []string{"Edit parser.go", "Run go"}, 4000)

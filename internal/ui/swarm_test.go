@@ -50,9 +50,14 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 	if swarmPrefs(t.TempDir(), config.Subagents{}).Mode != "compete" {
 		t.Fatal("preferences crossed projects")
 	}
-	sub := swarmPrefs(t.TempDir(), config.Subagents{DefaultProvider: "agy", DefaultModel: "gemini-4-neon-medium", DefaultCount: 2})
+	sub := swarmPrefs(t.TempDir(), config.Subagents{
+		Workers: []config.SubagentWorker{
+			{Provider: "agy", Model: "gemini-4-neon-low", Label: "Neon Low"},
+			{Provider: "agy", Model: "gemini-helium-xhigh", Label: "Helium XHigh"},
+		},
+	})
 	workers := sub.request("task").Workers
-	if len(workers) != 2 || workers[0].Provider != "agy" || workers[0].Model != "gemini-4-neon-medium" || workers[1].Provider != "agy" || workers[1].Model != "gemini-4-neon-medium" {
+	if len(workers) != 2 || workers[0].Provider != "agy" || workers[0].Model != "gemini-4-neon-low" || workers[1].Provider != "agy" || workers[1].Model != "gemini-helium-xhigh" {
 		t.Fatalf("unexpected subagent default swarm slots: %+v", workers)
 	}
 	for _, line := range strings.Split(m.View(), "\n") {

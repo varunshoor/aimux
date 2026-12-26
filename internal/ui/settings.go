@@ -23,8 +23,12 @@ func newModel(c config.Config, d session.Desk) *model {
 	d.Width = c.General.SidebarWidth
 	d.Commands = c.Providers
 	d.DefaultChoices = provider.Preferences{}
-	if c.Subagents.DefaultProvider != "" && (c.Subagents.DefaultModel != "" || c.Subagents.DefaultEffort != "") {
-		d.DefaultChoices[c.Subagents.DefaultProvider] = provider.Choice{ID: c.Subagents.DefaultModel, Effort: c.Subagents.DefaultEffort}
+	for _, w := range c.Subagents.ResolvedWorkers() {
+		if w.Provider != "" && (w.Model != "" || w.Effort != "") {
+			if _, exists := d.DefaultChoices[w.Provider]; !exists {
+				d.DefaultChoices[w.Provider] = provider.Choice{ID: w.Model, Effort: w.Effort}
+			}
+		}
 	}
 	if c.General.DefaultProvider != "" && (c.General.DefaultModel != "" || c.General.DefaultEffort != "") {
 		d.DefaultChoices[c.General.DefaultProvider] = provider.Choice{ID: c.General.DefaultModel, Effort: c.General.DefaultEffort}

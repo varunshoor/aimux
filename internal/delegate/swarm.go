@@ -410,13 +410,15 @@ func (c Caller) swarmTools(s *mcp.Server, mu *sync.Mutex, enabled bool, hints st
 		mcp.AddTool(s, &mcp.Tool{Name: "swarm_spawn", Description: swarmSpawnDescription + hints}, func(ctx context.Context, _ *mcp.CallToolRequest, in SwarmRequest) (*mcp.CallToolResult, swarmRun, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			if cfg, err := config.Load(); err == nil && cfg.Subagents.DefaultProvider != "" {
-				if len(in.Workers) == 0 && cfg.Subagents.DefaultCount >= 2 {
-					for range cfg.Subagents.DefaultCount {
+			if cfg, err := config.Load(); err == nil {
+				resolved := cfg.Subagents.ResolvedWorkers()
+				if len(in.Workers) == 0 && len(resolved) >= 2 {
+					for _, def := range resolved {
 						in.Workers = append(in.Workers, Worker{
-							Provider: cfg.Subagents.DefaultProvider,
-							Model:    cfg.Subagents.DefaultModel,
-							Effort:   cfg.Subagents.DefaultEffort,
+							Provider: def.Provider,
+							Model:    def.Model,
+							Effort:   def.Effort,
+							Label:    def.Label,
 						})
 					}
 				} else {

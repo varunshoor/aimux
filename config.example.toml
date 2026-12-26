@@ -9,12 +9,16 @@ sidebar_width = 28
 typing_guard = true # Catch accidental typing in the sidebar
 icons = "nerd" # unicode (default), ascii, nerd
 
-# Optional default subagent/swarm configuration:
-# [subagents]
-# default_provider = "agy"
-# default_model = "gemini-4-neon-medium"
-# default_effort = ""
-# default_count = 2
+# Optional default subagent/swarm configuration (either uniform default_* or explicit [[subagents.workers]]):
+# [[subagents.workers]]
+# provider = "agy"
+# model = "gemini-4-neon-low"
+# label = "Neon Low"
+#
+# [[subagents.workers]]
+# provider = "agy"
+# model = "gemini-helium-xhigh"
+# label = "Helium XHigh"
 
 [theme]
 accent = "cyan"

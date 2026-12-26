@@ -233,41 +233,57 @@ func (c Caller) control(name, id string) (job, error) {
 	return j, nil
 }
 
+func formatSubagentSpec(w config.SubagentWorker) string {
+	spec := fmt.Sprintf("provider=%q", w.Provider)
+	if w.Model != "" {
+		spec += fmt.Sprintf(", model=%q", w.Model)
+	}
+	if w.Effort != "" {
+		spec += fmt.Sprintf(", effort=%q", w.Effort)
+	}
+	if w.Label != "" {
+		spec += fmt.Sprintf(", label=%q", w.Label)
+	}
+	return spec
+}
+
 func subagentInstructions(sub config.Subagents) string {
-	if sub.DefaultProvider == "" {
+	workers := sub.ResolvedWorkers()
+	if len(workers) == 0 {
 		return ""
 	}
-	count := sub.DefaultCount
-	if count <= 0 {
-		count = 1
+	if len(workers) == 1 {
+		return fmt.Sprintf("Default subagent setup configured by the user: prefer worker {%s} (using agent_spawn) unless the user asks for another provider or model.", formatSubagentSpec(workers[0]))
 	}
-	spec := fmt.Sprintf("provider=%q", sub.DefaultProvider)
-	if sub.DefaultModel != "" {
-		spec += fmt.Sprintf(", model=%q", sub.DefaultModel)
+	specs := make([]string, 0, len(workers))
+	for _, w := range workers {
+		specs = append(specs, "{"+formatSubagentSpec(w)+"}")
 	}
-	if sub.DefaultEffort != "" {
-		spec += fmt.Sprintf(", effort=%q", sub.DefaultEffort)
-	}
-	if count >= 2 {
-		return fmt.Sprintf("Default subagent setup configured by the user: prefer %d parallel workers with %s (using swarm_spawn or agent_spawn) unless the user asks for another provider or model.", count, spec)
-	}
-	return fmt.Sprintf("Default subagent setup configured by the user: prefer worker %s (using agent_spawn) unless the user asks for another provider or model.", spec)
+	return fmt.Sprintf("Default subagent setup configured by the user: prefer %d parallel workers [%s] (using swarm_spawn or agent_spawn) unless the user asks for another provider or model.", len(workers), strings.Join(specs, ", "))
 }
 
 func applySubagentDefaults(w *Worker, sub config.Subagents) {
-	if sub.DefaultProvider == "" {
+	workers := sub.ResolvedWorkers()
+	if len(workers) == 0 {
 		return
 	}
 	if w.Provider == "" {
-		w.Provider = sub.DefaultProvider
+		w.Provider = workers[0].Provider
 	}
-	if w.Provider == sub.DefaultProvider {
-		if w.Model == "" && sub.DefaultModel != "" {
-			w.Model = sub.DefaultModel
+	for _, def := range workers {
+		if def.Provider != w.Provider {
+			continue
 		}
-		if w.Effort == "" && sub.DefaultEffort != "" {
-			w.Effort = sub.DefaultEffort
+		if w.Model == "" && def.Model != "" {
+			w.Model = def.Model
 		}
+		if w.Effort == "" && def.Effort != "" {
+			w.Effort = def.Effort
+		}
+		if w.Label == "" && def.Label != "" {
+			w.Label = def.Label
+		}
+		break
 	}
 }
 

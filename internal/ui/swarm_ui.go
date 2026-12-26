@@ -63,28 +63,41 @@ func swarmPrefs(dir string, sub config.Subagents) swarmSetup {
 	}
 	s = swarmSetup{Mode: "compete"}
 	prefs, _ := provider.LoadPreferences(dir)
-	if sub.DefaultProvider != "" && slices.Contains(provider.Names, sub.DefaultProvider) {
-		count := sub.DefaultCount
-		if count < 2 {
-			count = 2
-		}
-		if count > 4 {
-			count = 4
-		}
-		subChoice := provider.Choice{ID: sub.DefaultModel, Effort: sub.DefaultEffort}
-		if subChoice == (provider.Choice{}) {
-			subChoice = prefs[sub.DefaultProvider]
+	if resolved := sub.ResolvedWorkers(); len(resolved) >= 2 {
+		// Place the first configured worker for each provider into its canonical
+		// row, and append any additional same-provider workers as extra rows.
+		primary := map[string]config.SubagentWorker{}
+		var extras []config.SubagentWorker
+		for _, w := range resolved {
+			if !slices.Contains(provider.Names, w.Provider) {
+				continue
+			}
+			if _, taken := primary[w.Provider]; !taken {
+				primary[w.Provider] = w
+			} else {
+				extras = append(extras, w)
+			}
 		}
 		for _, p := range provider.Names {
-			ch := prefs[p]
-			enabled := p == sub.DefaultProvider
-			if enabled {
-				ch = subChoice
+			if w, ok := primary[p]; ok {
+				ch := provider.Choice{ID: w.Model, Effort: w.Effort}
+				if ch == (provider.Choice{}) {
+					ch = prefs[p]
+				}
+				s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: ch.ID, Effort: ch.Effort, Label: w.Label}, true})
+			} else {
+				s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: prefs[p].ID, Effort: prefs[p].Effort}, false})
 			}
-			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: ch.ID, Effort: ch.Effort}, enabled})
 		}
-		for extra := 1; extra < count && len(s.Slots) < 7; extra++ {
-			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: sub.DefaultProvider, Model: subChoice.ID, Effort: subChoice.Effort}, true})
+		for _, w := range extras {
+			if len(s.Slots) >= 7 {
+				break
+			}
+			ch := provider.Choice{ID: w.Model, Effort: w.Effort}
+			if ch == (provider.Choice{}) {
+				ch = prefs[w.Provider]
+			}
+			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: w.Provider, Model: ch.ID, Effort: ch.Effort, Label: w.Label}, true})
 		}
 		return s
 	}
