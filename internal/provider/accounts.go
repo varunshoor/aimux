@@ -399,7 +399,19 @@ func AgyAccountEnv(env []string, account AgyAccount) ([]string, error) {
 		return nil, err
 	}
 	realHome, _ := os.UserHomeDir()
-	out := slices.Clone(env)
+	out := slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		key, _, ok := strings.Cut(entry, "=")
+		if !ok {
+			return false
+		}
+		switch key {
+		case "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_APP_DATA_DIR",
+			"ANTIGRAVITY_PROJECT_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID",
+			"ANTIGRAVITY_ROOT_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID":
+			return true
+		}
+		return false
+	})
 	// Preserve host XDG directories before overriding HOME.
 	if os.Getenv("XDG_CONFIG_HOME") == "" && realHome != "" {
 		out = setEnvVar(out, "XDG_CONFIG_HOME", filepath.Join(realHome, ".config"))
@@ -408,6 +420,7 @@ func AgyAccountEnv(env []string, account AgyAccount) ([]string, error) {
 		out = setEnvVar(out, "XDG_DATA_HOME", filepath.Join(realHome, ".local", "share"))
 	}
 	out = setEnvVar(out, "HOME", account.Home)
+	out = setEnvVar(out, "ANTIGRAVITY_APP_DATA_DIR", filepath.Join(account.Home, ".gemini", "antigravity-cli"))
 	out = setEnvVar(out, "AIMUX_AGY_ACCOUNT", account.Name)
 	// Force file-based OAuth token storage in isolated profile homes so macOS
 	// Keychain never prompts ("Keychain Not Found") or collides across accounts.
