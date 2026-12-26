@@ -114,6 +114,7 @@ func (m *model) help() []detailLine {
 	}
 	add("m           Merge changes")
 	add("w           Worktrees")
+	add("U           Token usage timeline (7d/30d/90d/180d/all)")
 	add("Space       Fold group")
 	add("r on group  Rename group")
 	first := true

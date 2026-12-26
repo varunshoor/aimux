@@ -43,6 +43,7 @@ type model struct {
 	tasks           *taskPage
 	picker          *modelPicker
 	trees           *treePage
+	usage           *usagePage
 	modal, busy     bool
 	standalone      bool
 	initial         tea.Cmd
@@ -354,6 +355,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.page == m.details {
 			m.details.rows = v.rows
 		}
+	case usageLoaded:
+		if m.usage != nil {
+			m.usage.loading = false
+			m.usage.events = v.events
+			m.usage.now = v.now
+			if v.err != nil {
+				m.usage.err = errorText(v.err)
+			}
+		}
 	case newAgentReady:
 		m.busy = false
 		if v.err != nil {
@@ -405,6 +415,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd = m.taskKey(v)
 			} else if m.details != nil {
 				cmd = m.detailKey(key)
+			} else if m.usage != nil {
+				cmd = m.usageKey(key)
 			} else if m.forkMenu != nil {
 				if m.forkMenu.review && m.forkMenu.task != nil {
 					cmd = m.handoffKey(v)
@@ -412,7 +424,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					cmd = m.forkKey(key)
 				}
 			}
-			if m.swarm == nil && m.send == nil && m.tasks == nil && m.picker == nil && m.trees == nil && m.details == nil && m.forkMenu == nil {
+			if m.swarm == nil && m.send == nil && m.tasks == nil && m.picker == nil && m.trees == nil && m.details == nil && m.usage == nil && m.forkMenu == nil {
 				return m, tea.Quit
 			}
 			return m, cmd
@@ -484,6 +496,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.launchPopup("worktrees")
 		case "?":
 			return m, m.launchPopup("details")
+		case "U":
+			return m, m.launchPopup("usage")
 		case "h":
 			return m, m.launchPopup("handoff")
 		case "f":
@@ -666,6 +680,8 @@ func (m *model) View() string {
 		m.taskView(&d)
 	case m.details != nil:
 		m.detailView(&d)
+	case m.usage != nil:
+		m.usageView(&d)
 	case m.forkMenu != nil:
 		if m.forkMenu.review && m.forkMenu.task != nil && !m.forkMenu.building {
 			m.handoffView(&d)
