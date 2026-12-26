@@ -20,6 +20,7 @@ import (
 // with the server.
 type Desk struct {
 	Commands                      provider.Commands
+	DefaultChoices                provider.Preferences
 	Session, Window, Sidebar, Dir string
 	Width                         int
 	Agents                        []agent.Agent
@@ -174,10 +175,15 @@ func (d *Desk) SwitchTo(id string, focus bool) error {
 	return nil
 }
 
-// Launch opens a provider with the last saved choice for this project.
+// Launch opens a provider with the last saved choice for this project,
+// falling back to configured global defaults when no project choice is saved.
 func (d *Desk) Launch(providerID string) error {
 	prefs, _ := provider.LoadPreferences(d.Dir)
-	return d.Start(agent.Agent{Provider: providerID, Choice: prefs[providerID]}, nil)
+	choice := prefs[providerID]
+	if choice == (provider.Choice{}) && d.DefaultChoices != nil {
+		choice = d.DefaultChoices[providerID]
+	}
+	return d.Start(agent.Agent{Provider: providerID, Choice: choice}, nil)
 }
 
 // Resume opens the specified provider conversation in a new pane.

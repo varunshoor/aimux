@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/varunshoor/aimux/internal/agent"
+	"github.com/varunshoor/aimux/internal/config"
 	"github.com/varunshoor/aimux/internal/provider"
 	"github.com/varunshoor/aimux/internal/termtext"
 	"github.com/varunshoor/aimux/internal/tmux"
@@ -409,6 +410,21 @@ func (c Caller) swarmTools(s *mcp.Server, mu *sync.Mutex, enabled bool, hints st
 		mcp.AddTool(s, &mcp.Tool{Name: "swarm_spawn", Description: swarmSpawnDescription + hints}, func(ctx context.Context, _ *mcp.CallToolRequest, in SwarmRequest) (*mcp.CallToolResult, swarmRun, error) {
 			mu.Lock()
 			defer mu.Unlock()
+			if cfg, err := config.Load(); err == nil && cfg.Subagents.DefaultProvider != "" {
+				if len(in.Workers) == 0 && cfg.Subagents.DefaultCount >= 2 {
+					for range cfg.Subagents.DefaultCount {
+						in.Workers = append(in.Workers, Worker{
+							Provider: cfg.Subagents.DefaultProvider,
+							Model:    cfg.Subagents.DefaultModel,
+							Effort:   cfg.Subagents.DefaultEffort,
+						})
+					}
+				} else {
+					for i := range in.Workers {
+						applySubagentDefaults(&in.Workers[i], cfg.Subagents)
+					}
+				}
+			}
 			run, err := c.StartSwarm(ctx, in, nil)
 			return nil, run, err
 		})

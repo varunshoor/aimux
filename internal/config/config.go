@@ -19,6 +19,7 @@ import (
 type Config struct {
 	Billing       Billing           `toml:"billing"`
 	General       General           `toml:"general"`
+	Subagents     Subagents         `toml:"subagents"`
 	Theme         Theme             `toml:"theme"`
 	Worktrees     Worktrees         `toml:"worktrees"`
 	Workers       Workers           `toml:"workers"`
@@ -30,9 +31,18 @@ type Config struct {
 
 type General struct {
 	DefaultProvider string `toml:"default_provider"`
+	DefaultModel    string `toml:"default_model"`
+	DefaultEffort   string `toml:"default_effort"`
 	SidebarWidth    int    `toml:"sidebar_width"`
 	TypingGuard     bool   `toml:"typing_guard"`
 	Icons           string `toml:"icons"`
+}
+
+type Subagents struct {
+	DefaultProvider string `toml:"default_provider"`
+	DefaultModel    string `toml:"default_model"`
+	DefaultEffort   string `toml:"default_effort"`
+	DefaultCount    int    `toml:"default_count"`
 }
 
 type Theme struct {
@@ -188,6 +198,24 @@ func (c Config) validate() error {
 	}
 	if _, ok := c.Providers[c.General.DefaultProvider]; !ok && !slices.Contains(provider.Names, c.General.DefaultProvider) {
 		return errors.New("general.default_provider: expected claude, codex, opencode, agy, grok or a configured provider")
+	}
+	if (c.General.DefaultModel != "" || c.General.DefaultEffort != "") && slices.Contains(provider.Names, c.General.DefaultProvider) {
+		choice := provider.Choice{ID: c.General.DefaultModel, Effort: c.General.DefaultEffort}
+		if _, err := choice.Flags(c.General.DefaultProvider, nil); err != nil {
+			return fmt.Errorf("general.default_model/default_effort: %w", err)
+		}
+	}
+	if c.Subagents.DefaultProvider != "" {
+		if !slices.Contains(provider.Names, c.Subagents.DefaultProvider) {
+			return errors.New("subagents.default_provider: expected claude, codex, opencode, agy or grok")
+		}
+		choice := provider.Choice{ID: c.Subagents.DefaultModel, Effort: c.Subagents.DefaultEffort}
+		if _, err := choice.Flags(c.Subagents.DefaultProvider, nil); err != nil {
+			return fmt.Errorf("subagents.default_model/default_effort: %w", err)
+		}
+	}
+	if c.Subagents.DefaultCount != 0 && (c.Subagents.DefaultCount < 1 || c.Subagents.DefaultCount > 4) {
+		return errors.New("subagents.default_count: expected an integer from 1 to 4")
 	}
 	if w := c.General.SidebarWidth; w < 12 || w > 60 {
 		return errors.New("general.sidebar_width: expected an integer from 12 to 60")

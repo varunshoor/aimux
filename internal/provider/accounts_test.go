@@ -58,8 +58,19 @@ func TestAgyAccountLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(env, "HOME="+acct.Home) || !slices.Contains(env, "AIMUX_AGY_ACCOUNT=work") {
+	if !slices.Contains(env, "HOME="+acct.Home) || !slices.Contains(env, "AIMUX_AGY_ACCOUNT=work") || !slices.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1") {
 		t.Fatalf("missing profile env: %v", env)
+	}
+	// Verify unified fallback token is migrated automatically to file token storage.
+	unified := filepath.Join(acct.Home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified")
+	if err := os.WriteFile(unified, []byte(`{"access_token":"demo"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureAgyProfileHome(acct.Home); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(acct.Home, ".gemini", "antigravity-cli", "antigravity-oauth-token")); err != nil || string(got) != `{"access_token":"demo"}` {
+		t.Fatalf("expected migrated file token, got %q err=%v", string(got), err)
 	}
 
 	if err := RemoveAgyAccount("work"); err != nil {

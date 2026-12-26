@@ -19,6 +19,7 @@ import (
 // paths go here, never tool output, arguments, or reasoning blocks.
 type workerStream struct {
 	pane                          string
+	conversationID                string
 	line                          []byte
 	oversized, structured, failed bool
 	answer, plain                 answerBuffer
@@ -180,6 +181,7 @@ type streamPart struct {
 
 type streamEvent struct {
 	Type, Role, Event     string
+	ConversationID        string `json:"conversation_id"`
 	Result, Error, Errors json.RawMessage
 	Step                  agyStep `json:"step_update"`
 	Tool                  string  `json:"tool_name"`
@@ -204,6 +206,9 @@ type agyStep struct {
 // agy wraps updates and the final answer in separate event envelopes.
 // Do not publish text deltas, tool output or raw event JSON.
 func (s *workerStream) agy(e streamEvent) {
+	if e.ConversationID != "" {
+		s.conversationID = e.ConversationID
+	}
 	switch e.Event {
 	case "init":
 		s.report("agy ready")
@@ -220,15 +225,21 @@ func (s *workerStream) agy(e streamEvent) {
 		}
 	case "result":
 		var r struct {
+			ConversationID   string `json:"conversation_id"`
 			Status, Response string
 			Error            json.RawMessage
 		}
 		if json.Unmarshal(e.Result, &r) != nil {
 			s.fail("Invalid agy result")
-		} else if r.Status != "SUCCESS" {
-			s.fail(firstNonempty(errorMessage(r.Error), r.Response, "agy failed"))
 		} else {
-			s.text(r.Response, true)
+			if r.ConversationID != "" {
+				s.conversationID = r.ConversationID
+			}
+			if r.Status != "SUCCESS" {
+				s.fail(firstNonempty(errorMessage(r.Error), r.Response, "agy failed"))
+			} else {
+				s.text(r.Response, true)
+			}
 		}
 	}
 }

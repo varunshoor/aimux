@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -137,14 +138,21 @@ func ServeMCP(version string) error {
 	if err != nil {
 		return err
 	}
-	s := c.mcpServer(cfg.Worktrees.Enabled, version)
+	s := c.mcpServerWithSubagents(cfg.Worktrees.Enabled, version, cfg.Subagents)
 	return s.Run(context.Background(), &mcp.StdioTransport{})
 }
 
 func (c Caller) mcpServer(worktrees bool, version string) *mcp.Server {
+	return c.mcpServerWithSubagents(worktrees, version, config.Subagents{})
+}
+
+func (c Caller) mcpServerWithSubagents(worktrees bool, version string, sub config.Subagents) *mcp.Server {
 	opts := &mcp.ServerOptions{Instructions: sessionInstructions}
 	if worktrees {
 		opts.Instructions += "\n" + delegationInstructions
+		if note := subagentInstructions(sub); note != "" {
+			opts.Instructions += "\n" + note
+		}
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "aimux", Version: version}, opts)
 	c.sessionTools(s)
@@ -225,7 +233,48 @@ func (c Caller) control(name, id string) (job, error) {
 	return j, nil
 }
 
+func subagentInstructions(sub config.Subagents) string {
+	if sub.DefaultProvider == "" {
+		return ""
+	}
+	count := sub.DefaultCount
+	if count <= 0 {
+		count = 1
+	}
+	spec := fmt.Sprintf("provider=%q", sub.DefaultProvider)
+	if sub.DefaultModel != "" {
+		spec += fmt.Sprintf(", model=%q", sub.DefaultModel)
+	}
+	if sub.DefaultEffort != "" {
+		spec += fmt.Sprintf(", effort=%q", sub.DefaultEffort)
+	}
+	if count >= 2 {
+		return fmt.Sprintf("Default subagent setup configured by the user: prefer %d parallel workers with %s (using swarm_spawn or agent_spawn) unless the user asks for another provider or model.", count, spec)
+	}
+	return fmt.Sprintf("Default subagent setup configured by the user: prefer worker %s (using agent_spawn) unless the user asks for another provider or model.", spec)
+}
+
+func applySubagentDefaults(w *Worker, sub config.Subagents) {
+	if sub.DefaultProvider == "" {
+		return
+	}
+	if w.Provider == "" {
+		w.Provider = sub.DefaultProvider
+	}
+	if w.Provider == sub.DefaultProvider {
+		if w.Model == "" && sub.DefaultModel != "" {
+			w.Model = sub.DefaultModel
+		}
+		if w.Effort == "" && sub.DefaultEffort != "" {
+			w.Effort = sub.DefaultEffort
+		}
+	}
+}
+
 func (c Caller) spawn(ctx context.Context, in taskRequest) (job, error) {
+	if cfg, err := config.Load(); err == nil {
+		applySubagentDefaults(&in.Worker, cfg.Subagents)
+	}
 	if err := in.validate(); err != nil {
 		return job{}, err
 	}

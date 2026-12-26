@@ -2,9 +2,19 @@
 # A Nerd Font theme with every setting. Without a patched font, set icons = "unicode".
 [general]
 default_provider = "claude"
+# Optional default orchestrator model and reasoning effort:
+# default_model = "gpt-6.3-astra"
+# default_effort = "high"
 sidebar_width = 28
 typing_guard = true # Catch accidental typing in the sidebar
 icons = "nerd" # unicode (default), ascii, nerd
+
+# Optional default subagent/swarm configuration:
+# [subagents]
+# default_provider = "agy"
+# default_model = "gemini-4-neon-medium"
+# default_effort = ""
+# default_count = 2
 
 [theme]
 accent = "cyan"

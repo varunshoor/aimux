@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/varunshoor/aimux/internal/agent"
+	"github.com/varunshoor/aimux/internal/config"
 	"github.com/varunshoor/aimux/internal/delegate"
 	"github.com/varunshoor/aimux/internal/provider"
 	"github.com/varunshoor/aimux/internal/store"
@@ -46,7 +47,7 @@ type swarmPage struct {
 
 type swarmStarted struct{ err error }
 
-func swarmPrefs(dir string) swarmSetup {
+func swarmPrefs(dir string, sub config.Subagents) swarmSetup {
 	var s swarmSetup
 	raw, err := os.ReadFile(filepath.Join(provider.PrefDir(dir), "swarm.json"))
 	if err == nil && json.Unmarshal(raw, &s) == nil && len(s.Slots) >= 4 && len(s.Slots) <= 7 && s.request("test").Validate() == nil {
@@ -62,6 +63,31 @@ func swarmPrefs(dir string) swarmSetup {
 	}
 	s = swarmSetup{Mode: "compete"}
 	prefs, _ := provider.LoadPreferences(dir)
+	if sub.DefaultProvider != "" && slices.Contains(provider.Names, sub.DefaultProvider) {
+		count := sub.DefaultCount
+		if count < 2 {
+			count = 2
+		}
+		if count > 4 {
+			count = 4
+		}
+		subChoice := provider.Choice{ID: sub.DefaultModel, Effort: sub.DefaultEffort}
+		if subChoice == (provider.Choice{}) {
+			subChoice = prefs[sub.DefaultProvider]
+		}
+		for _, p := range provider.Names {
+			ch := prefs[p]
+			enabled := p == sub.DefaultProvider
+			if enabled {
+				ch = subChoice
+			}
+			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: ch.ID, Effort: ch.Effort}, enabled})
+		}
+		for extra := 1; extra < count && len(s.Slots) < 7; extra++ {
+			s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: sub.DefaultProvider, Model: subChoice.ID, Effort: subChoice.Effort}, true})
+		}
+		return s
+	}
 	for i, p := range provider.Names {
 		s.Slots = append(s.Slots, swarmSlot{delegate.Worker{Provider: p, Model: prefs[p].ID, Effort: prefs[p].Effort}, i < 2})
 	}
@@ -122,7 +148,7 @@ func (m *model) openSwarm(action string) error {
 	if !m.settings().Worktrees.Enabled {
 		return errors.New("worktrees disabled")
 	}
-	p.setup = swarmPrefs(m.Dir)
+	p.setup = swarmPrefs(m.Dir, m.settings().Subagents)
 	available := m.workers()
 	for i, slot := range p.setup.Slots {
 		if !slices.Contains(available, slot.Provider) {

@@ -364,6 +364,16 @@ func EnsureAgyProfileHome(profileHome string) error {
 			_ = os.WriteFile(dstMCP, data, 0600)
 		}
 	}
+	// Migrate any fallback unified token file into the file-storage token path
+	// used when AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 is active.
+	cliDir := filepath.Join(profileHome, ".gemini", "antigravity-cli")
+	unifiedTok := filepath.Join(cliDir, "antigravity-oauth-token-unified")
+	fileTok := filepath.Join(cliDir, "antigravity-oauth-token")
+	if _, err := os.Stat(fileTok); errors.Is(err, os.ErrNotExist) {
+		if data, err := os.ReadFile(unifiedTok); err == nil && len(data) > 0 {
+			_ = os.WriteFile(fileTok, data, 0600)
+		}
+	}
 	// Symlink common non-Gemini dotfiles so git, ssh, npm, gh, etc. keep working.
 	for _, entry := range []string{".gitconfig", ".gitignore_global", ".ssh", ".npmrc", ".zshrc", ".zprofile", ".bashrc", ".profile"} {
 		src := filepath.Join(realHome, entry)
@@ -399,6 +409,9 @@ func AgyAccountEnv(env []string, account AgyAccount) ([]string, error) {
 	}
 	out = setEnvVar(out, "HOME", account.Home)
 	out = setEnvVar(out, "AIMUX_AGY_ACCOUNT", account.Name)
+	// Force file-based OAuth token storage in isolated profile homes so macOS
+	// Keychain never prompts ("Keychain Not Found") or collides across accounts.
+	out = setEnvVar(out, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1")
 	return out, nil
 }
 
