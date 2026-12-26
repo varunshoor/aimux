@@ -81,6 +81,7 @@ window there instead. Use one tmux session per project.
 | I want to… | Key | What happens |
 | --- | --- | --- |
 | Resume a conversation | **u** | Choose a provider and a saved conversation for this directory. |
+| Inspect token usage | **U** | View a token usage timeline across **7d**, **30d**, **90d**, **180d**, and **all-time** (also `aimux usage`, `aimux usage import-t3`). |
 | Try a different approach | **f** | Fork the conversation, in a new worktree by default. |
 | Switch providers | **h** | Review the context and hand off in the same checkout. |
 | Delegate a task | **t** | Give one worker a self-contained instruction. |

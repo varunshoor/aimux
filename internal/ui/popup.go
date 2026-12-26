@@ -72,7 +72,7 @@ func (m *model) launchPopup(kind string) tea.Cmd {
 			return nil
 		}
 	}
-	if !swarm && kind != "quit" && kind != "task" && kind != "models" && kind != "worktrees" && kind != "details" && m.Index(m.cursor) < 0 {
+	if !swarm && kind != "quit" && kind != "task" && kind != "models" && kind != "worktrees" && kind != "details" && kind != "usage" && m.Index(m.cursor) < 0 {
 		m.noteStyle, m.note = warning, "Select an agent first"
 		return nil
 	}
@@ -238,6 +238,8 @@ func dialog(cfg config.Config, kind, side, cursor string) (err error) {
 	case "details":
 		m.standalone = standaloneSession(m.Session)
 		m.initial = m.openDetails()
+	case "usage":
+		m.initial = m.openUsage()
 	case "fork", "handoff":
 		m.openFork(kind == "handoff")
 	default:
