@@ -137,26 +137,56 @@ func (c Caller) launchWorker(ctx context.Context, child agent.Lineage, in taskRe
 }
 
 func workerCommand(ctx context.Context, providerID, task string, choice provider.Choice) (*exec.Cmd, error) {
+	cmd, _, err := workerCommandForAccount(ctx, providerID, task, choice, "")
+	return cmd, err
+}
+
+func workerCommandForAccount(ctx context.Context, providerID, task string, choice provider.Choice, agyAccount string) (*exec.Cmd, string, error) {
 	prompt := "Delegated coding task in this worktree. Stay in this checkout. Report findings and changes when done.\n\n" + task
 	adapter, ok := provider.Builtin(providerID).(provider.Worker)
 	if !ok {
-		return nil, errors.New("unsupported worker provider")
+		return nil, "", errors.New("unsupported worker provider")
 	}
 	args, err := adapter.WorkerArgs(prompt, choice)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	cmd := exec.CommandContext(ctx, providerID, args...)
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, errors.New("cannot load AIMux billing settings. Check aimux doctor")
+		return nil, "", errors.New("cannot load AIMux billing settings. Check aimux doctor")
 	}
 	allow := cfg.AllowAPI(providerID, true)
 	cmd.Env = provider.Environment(providerID, allow)
+	cmd.Env = provider.CompactionEnv(providerID, cmd.Env, cfg.Compaction.Policy())
+	usedAccount := ""
+	if providerID == "agy" {
+		account := provider.ActiveAgyAccount(cfg.Agy.Accounts, cfg.Agy.ActiveAccount)
+		if agyAccount != "" {
+			for _, a := range provider.ResolveAgyAccounts(cfg.Agy.Accounts) {
+				if a.Name == agyAccount {
+					account = a
+					break
+				}
+			}
+		} else if cfg.Agy.AutoSwitch {
+			if _, limited := provider.AccountCooldown(account.Name); limited {
+				if next, _, ok := provider.NextHealthyAgyAccount(ctx, cmd.Path, account.Name, choice.ID, cfg.Agy.Accounts, cfg.Agy.SwitchThresholdPercent, allow); ok {
+					account = next
+					_, _ = provider.SetActiveAgyAccount(account.Name, cfg.Agy.Accounts)
+				}
+			}
+		}
+		usedAccount = account.Name
+		cmd.Env, err = provider.AgyAccountEnv(cmd.Env, account)
+		if err != nil {
+			return nil, usedAccount, err
+		}
+	}
 	if !allow {
 		source := provider.CheckAuth(ctx, providerID, cmd.Path, choice.ID, cmd.Env)
 		if source == provider.API || source == provider.SignedOut {
-			return nil, errors.New(source.Warning())
+			return nil, usedAccount, errors.New(source.Warning())
 		}
 		if warning := source.Warning(); warning != "" {
 			fmt.Println("AIMux ·", warning)
@@ -165,7 +195,7 @@ func workerCommand(ctx context.Context, providerID, task string, choice provider
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
-	return cmd, nil
+	return cmd, usedAccount, nil
 }
 
 // Bound the result in memory even when a provider prints a large log.
@@ -280,7 +310,7 @@ func workerTurn() error {
 	fmt.Println("\nWorking…")
 	var diagnostic outputTail
 	output := workerStream{pane: pane}
-	cmd, err := workerCommand(ctx, providerID, task, record.Choice)
+	cmd, usedAccount, err := workerCommandForAccount(ctx, providerID, task, record.Choice, "")
 	if err == nil {
 		stopProgress := output.startProgress()
 		output.report("Starting " + provider.DisplayName(providerID))
@@ -290,6 +320,30 @@ func workerTurn() error {
 		stopProgress()
 	}
 	status, result := output.outcome(ctx, err, diagnostic, key != "")
+	// Automatic agy account failover when a worker hits quota/rate limits.
+	if providerID == "agy" && status == "failed" && ctx.Err() == nil && (provider.IsQuotaLimitError(result) || provider.IsQuotaLimitError(diagnostic.text())) {
+		if cfg, cfgErr := config.Load(); cfgErr == nil && cfg.Agy.AutoSwitch {
+			path, _ := exec.LookPath("agy")
+			allow := cfg.AllowAPI("agy", true)
+			_ = provider.MarkAgyAccountLimited(usedAccount, time.Time{})
+			if next, _, ok := provider.NextHealthyAgyAccount(ctx, path, usedAccount, record.Choice.ID, cfg.Agy.Accounts, cfg.Agy.SwitchThresholdPercent, allow); ok {
+				_, _ = provider.SetActiveAgyAccount(next.Name, cfg.Agy.Accounts)
+				fmt.Printf("\nAIMux · agy quota reached on %s · switching to account %s and retrying…\n", usedAccount, next.Name)
+				diagnostic = nil
+				output = workerStream{pane: pane}
+				cmd, _, err = workerCommandForAccount(ctx, providerID, task, record.Choice, next.Name)
+				if err == nil {
+					stopProgress := output.startProgress()
+					output.report("Retrying agy (" + next.Name + ")")
+					cmd.Stdout = &output
+					cmd.Stderr = &diagnostic
+					err = cmd.Run()
+					stopProgress()
+				}
+				status, result = output.outcome(ctx, err, diagnostic, key != "")
+			}
+		}
+	}
 	if key == "" && status == "failed" {
 		// Save the exact failed turn before publishing its terminal state.
 		// Do not put MCP prompts in manual task history or tool results.

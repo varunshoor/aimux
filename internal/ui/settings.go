@@ -51,7 +51,11 @@ func (m *model) launchHints() [2]string {
 	var lines [2]string
 	for i, id := range provider.Names {
 		if slices.Contains(m.providers(), id) {
-			lines[i/2] += shortcuts[i] + " " + provider.DisplayName(id) + " "
+			row := 0
+			if i >= 2 {
+				row = 1
+			}
+			lines[row] += shortcuts[i] + " " + provider.DisplayName(id) + " "
 		}
 	}
 	return lines

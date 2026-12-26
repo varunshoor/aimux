@@ -66,6 +66,8 @@ func TestInvalid(t *testing.T) {
 		"billing.allow_api_keys": `["typo"]`, "general.icons": `"colour"`, "general.default_provider": `"unknown"`,
 		"general.sidebar_width": "11", "theme.accent": `"#ff00zz"`, "theme.shortcut": `"rainbow"`, "theme.selection": `"none"`,
 		"workers.claude_use_api_key": `"yes"`, "notifications.tmux": `"false"`, "worktrees.archive_retention_days": "0", "worktrees.auto_cleanup": "1",
+		"compaction.threshold_percent": "5", "compaction.max_context_tokens": "100", "compaction.max_handoff_bytes": "100",
+		"agy.switch_threshold_percent": "60", "agy.active_account": `"bad/name"`, "agy.accounts.work.home": `"relative/path"`,
 		"providers.other.executable": `"./from-project"`, "unknown.option": "1",
 	} {
 		if err := os.WriteFile(path, []byte(key+"="+value), 0600); err != nil {

@@ -21,7 +21,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-var shortcuts = []string{"c", "d", "o", "a"}
+var shortcuts = []string{"c", "d", "o", "a", "g"}
 
 type tick time.Time
 
@@ -43,6 +43,9 @@ type model struct {
 	tasks           *taskPage
 	picker          *modelPicker
 	trees           *treePage
+	accounts        *accountPage
+	lastCompact     map[string]time.Time
+	lastFailover    map[string]time.Time
 	modal, busy     bool
 	standalone      bool
 	initial         tea.Cmd
@@ -349,7 +352,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case agent.Observations:
 		m.observed = v
 		m.report(m.updateInbox())
+		if cmd := m.checkAutomation(); cmd != nil {
+			return m, tea.Batch(poll(), cmd)
+		}
 		return m, poll()
+	case autoActionMsg:
+		if v.note != "" {
+			m.noteStyle, m.note = v.style, v.note
+		}
+		if v.refreshUI {
+			m.sync()
+			m.focusAgent(m.Active)
+		}
+		return m, nil
+	case accountsLoaded:
+		if m.accounts != nil {
+			m.accounts.loading = false
+			m.accounts.rows = v.rows
+			m.accounts.index = 0
+			for i, r := range v.rows {
+				if r.active {
+					m.accounts.index = i
+					break
+				}
+			}
+		}
 	case detailResult:
 		if v.page == m.details {
 			m.details.rows = v.rows
@@ -405,6 +432,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd = m.taskKey(v)
 			} else if m.details != nil {
 				cmd = m.detailKey(key)
+			} else if m.accounts != nil {
+				cmd = m.accountKey(key)
 			} else if m.forkMenu != nil {
 				if m.forkMenu.review && m.forkMenu.task != nil {
 					cmd = m.handoffKey(v)
@@ -412,7 +441,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					cmd = m.forkKey(key)
 				}
 			}
-			if m.swarm == nil && m.send == nil && m.tasks == nil && m.picker == nil && m.trees == nil && m.details == nil && m.forkMenu == nil {
+			if m.swarm == nil && m.send == nil && m.tasks == nil && m.picker == nil && m.trees == nil && m.details == nil && m.accounts == nil && m.forkMenu == nil {
 				return m, tea.Quit
 			}
 			return m, cmd
@@ -488,6 +517,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.launchPopup("handoff")
 		case "f":
 			return m, m.launchPopup("fork")
+		case "A":
+			return m, m.launchPopup("accounts")
+		case "C":
+			m.compactSelected()
 		case " ":
 			m.toggleGroup()
 		case "j", "down":
@@ -666,6 +699,8 @@ func (m *model) View() string {
 		m.taskView(&d)
 	case m.details != nil:
 		m.detailView(&d)
+	case m.accounts != nil:
+		m.accountView(&d)
 	case m.forkMenu != nil:
 		if m.forkMenu.review && m.forkMenu.task != nil && !m.forkMenu.building {
 			m.handoffView(&d)
@@ -686,7 +721,7 @@ func (m *model) sidebarView(width int, lines []string) string {
 	if len(m.Agents) == 0 {
 		if len(m.providers()) == 0 {
 			add(strongWarning, "No agent CLI found")
-			add("0", "Install claude, codex, opencode or agy")
+			add("0", "Install claude, codex, opencode, agy or grok")
 			add("0", "on PATH, then run aimux reload")
 		} else {
 			add("1", "Start an agent")
@@ -726,8 +761,12 @@ func (m *model) sidebarView(width int, lines []string) string {
 	hints := m.launchHints()
 	workers := m.workers()
 	if len(workers) > 0 {
+		h1 := hints[1]
+		if ansi.StringWidth(" "+h1+"t task") > width {
+			h1 = strings.Replace(h1, "o OpenCode ", "o OC ", 1)
+		}
 		add(keyHints, hints[0]+"n models")
-		add(keyHints, hints[1]+"t task")
+		add(keyHints, h1+"t task")
 	} else {
 		add(keyHints, "n new agent")
 		add(keyHints, "t task history")

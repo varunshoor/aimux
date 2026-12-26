@@ -18,17 +18,22 @@ original agent open. Avoid simultaneous edits in a shared checkout.
 ## Choose what to share
 
 **Enter** accepts the highlighted provider. **→** changes model and effort.
-Claude and Codex can fork their own conversations natively when AIMux knows
+Claude, Codex and Grok can fork their own conversations natively when AIMux knows
 the exact session ID. Other transfers show a review first.
 
-AIMux reads up to 6,000 bytes of recent user and assistant messages from a
-known local transcript, falling back to a visible submitted prompt. Review
-the text for secrets. A prompt may appear in local process arguments, tmux
-metadata and provider history. If no text is available, **Enter** still
-starts the agent.
+AIMux reads saved user and assistant turns from Claude JSONL, Codex rollouts,
+OpenCode `opencode.db`, agy `transcript.jsonl` or `grok export`, falling back to
+a visible submitted prompt. Long transcripts are automatically compacted into a
+structured checkpoint preserving the original request and latest turns (press
+**Ctrl+K** during handoff review to toggle between compacted and raw recent
+turns). Handoffs also include tracked `git status` and `git diff --stat`
+context. Review the text for secrets. A prompt may appear in local process
+arguments, tmux metadata and provider history. If no text is available,
+**Enter** still starts the agent.
 
 For a handoff, type an optional task. **Alt+Enter** adds a line, **Tab**
-switches to scrolling, **Ctrl+T** toggles context and **Enter** sends.
+switches to scrolling, **Ctrl+T** toggles context, **Ctrl+K** toggles
+compacted vs raw transcript and **Enter** sends.
 With context alone, the receiving agent is asked to summarize and wait.
 
 ## Know what gets copied

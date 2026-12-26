@@ -66,6 +66,10 @@ func TestInteractiveMCP(t *testing.T) {
 				if !slices.Contains(flags, "--no-server") {
 					t.Fatal(flags)
 				}
+			case "grok":
+				if len(env) != 0 {
+					t.Fatal(flags, env)
+				}
 			default:
 				t.Fatal("missing coverage for", provider)
 			}

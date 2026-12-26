@@ -146,7 +146,15 @@ func doctor(w io.Writer) error {
 				report("interactive", interactive)
 				report("worker", worker)
 			}
+			if id == "agy" {
+				accounts := provider.ResolveAgyAccounts(cfg.Agy.Accounts)
+				active := provider.ActiveAgyAccount(cfg.Agy.Accounts, cfg.Agy.ActiveAccount)
+				_, _ = fmt.Fprintf(w, "  agy accounts · %d configured · active %s · auto-switch %v\n", len(accounts), active.Name, cfg.Agy.AutoSwitch)
+			}
 		}
+	}
+	if err == nil {
+		_, _ = fmt.Fprintf(w, "Auto-compaction · enabled %v · threshold %d%% · handoff %v\n", cfg.Compaction.Enabled, cfg.Compaction.ThresholdPercent, cfg.Compaction.AutoCompactOnHandoff)
 	}
 	if len(cfg.Providers) > 0 {
 		count := 0

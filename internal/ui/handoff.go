@@ -126,6 +126,19 @@ func (m *model) handoffKey(v tea.KeyMsg) tea.Cmd {
 				f.offset = 0
 			}
 			return nil
+		case "ctrl+k":
+			if f.compactedExcerpt != "" && f.rawExcerpt != "" && f.compactedExcerpt != f.rawExcerpt {
+				f.compacted = !f.compacted
+				if f.compacted {
+					f.excerpt = f.compactedExcerpt
+					f.origin = "Compacted context"
+				} else {
+					f.excerpt = f.rawExcerpt
+					f.origin = "Recent messages"
+				}
+				f.offset = 0
+			}
+			return nil
 		case "alt+enter", "alt+ctrl+j":
 			if t.field.Focused() {
 				v = tea.KeyMsg{Type: tea.KeyEnter}
@@ -205,7 +218,11 @@ func (m *model) handoffView(d *dialogLayout) {
 	count := m.reviewHeight()
 	start := min(f.offset, max(0, len(wrapped)-count))
 	end := min(len(wrapped), start+count)
-	add(heading, fmt.Sprintf(m.symbols("%s   %d–%d of %d   Ctrl+T exclude"), f.origin, start+1, end, len(wrapped)))
+	label := f.origin
+	if f.compactedExcerpt != "" && f.rawExcerpt != "" && f.compactedExcerpt != f.rawExcerpt {
+		label += " · Ctrl+K compact/raw"
+	}
+	add(heading, fmt.Sprintf(m.symbols("%s   %d–%d of %d   Ctrl+T exclude"), label, start+1, end, len(wrapped)))
 	for _, s := range wrapped[start:end] {
 		add("0", s)
 	}

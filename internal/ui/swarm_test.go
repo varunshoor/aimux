@@ -28,7 +28,8 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyRight})
 	m.launchChoice(provider.Choice{ID: "opus", Effort: "high"})
-	if m.picker != nil || p.setup.Slots[0].Model != "" || p.setup.Slots[4].Effort != "high" {
+	added := len(provider.Names)
+	if m.picker != nil || p.setup.Slots[0].Model != "" || p.setup.Slots[added].Effort != "high" {
 		t.Fatal(p.setup)
 	}
 	m.swarmKey(tea.KeyMsg{Type: tea.KeyEnter})
@@ -42,7 +43,7 @@ func TestSwarmPreferencesAndPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := swarmPrefs(dir)
-	if got.Mode != "review" || len(got.request("task").Workers) != 3 || got.Slots[4] != p.setup.Slots[4] {
+	if got.Mode != "review" || len(got.request("task").Workers) != 3 || got.Slots[added] != p.setup.Slots[added] {
 		t.Fatal(got)
 	}
 	if swarmPrefs(t.TempDir()).Mode != "compete" {

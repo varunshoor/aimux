@@ -25,6 +25,8 @@ type forkMenu struct {
 	picked                                       string
 	source                                       agent.Agent
 	origin, title, thread, target, excerpt, note string
+	rawExcerpt, compactedExcerpt                 string
+	compacted                                    bool
 	handoff, shared, noRepo, building, review    bool
 	offset                                       int
 }
@@ -186,11 +188,16 @@ func (m *model) forkKey(key string) tea.Cmd {
 			return nil
 		}
 		if !f.native(f.target) {
-			f.loadExcerpt()
+			f.loadExcerptWithPolicy(m.settings().Compaction.Policy())
 			if f.handoff && f.excerpt != "" {
-				if summary, err := worktree.Git(f.source.Directory(m.Dir), nil, "status", "--short", "--branch", "--untracked-files=no"); err == nil {
-					lines := strings.Split(strings.TrimSpace(string(summary)), "\n")
-					f.excerpt = "Current checkout (tracked files)\n" + strings.Join(lines[:min(len(lines), 12)], "\n") + "\n\n" + f.excerpt
+				if summary := checkoutContextSummary(f.source.Directory(m.Dir)); summary != "" {
+					f.excerpt = summary + "\n\n" + f.excerpt
+					if f.rawExcerpt != "" {
+						f.rawExcerpt = summary + "\n\n" + f.rawExcerpt
+					}
+					if f.compactedExcerpt != "" {
+						f.compactedExcerpt = summary + "\n\n" + f.compactedExcerpt
+					}
 				}
 			}
 			f.offset = 0

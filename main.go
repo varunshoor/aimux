@@ -30,6 +30,12 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "cleanup" {
 		return delegate.CleanupNamed(args[1:])
 	}
+	if len(args) > 0 && (args[0] == "accounts" || args[0] == "account") {
+		return runAccounts(args[1:], os.Stdout)
+	}
+	if len(args) > 0 && args[0] == "compact" {
+		return runCompact(args[1:], os.Stdout)
+	}
 	if len(args) == 1 && args[0] == "install-cleanup" {
 		return session.InstallCleanup()
 	}

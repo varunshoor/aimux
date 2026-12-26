@@ -26,7 +26,7 @@ import (
 
 // Worker selects a provider and optional launch settings for a swarm member.
 type Worker struct {
-	Provider string `json:"provider" jsonschema:"claude, codex, opencode or agy (Gemini)"`
+	Provider string `json:"provider" jsonschema:"claude, codex, opencode, agy (Gemini) or grok"`
 	Model    string `json:"model,omitempty" jsonschema:"Exact ID from agent_models. Use the full agy ID including its effort suffix. Omit for CLI default."`
 	Effort   string `json:"effort,omitempty" jsonschema:"Only use an effort listed for this model by agent_models. Omit when the agy model ID includes the effort."`
 	Label    string `json:"label,omitempty" jsonschema:"One or two words for this worker in the sidebar, e.g. Test gaps."`
@@ -37,7 +37,7 @@ func (w Worker) Choice() provider.Choice { return provider.Choice{ID: w.Model, E
 
 func (w Worker) validate() error {
 	if !slices.Contains(provider.Names, w.Provider) {
-		return errors.New("choose provider claude, codex, opencode or agy (Gemini)")
+		return errors.New("choose provider claude, codex, opencode, agy (Gemini) or grok")
 	}
 	if _, err := provider.ModelFlags(w.Provider, w.Model, nil); err != nil {
 		return fmt.Errorf("%s model %q is invalid (%w). Use an exact ID from agent_models", w.Provider, w.Model, err)
@@ -398,7 +398,7 @@ func (c Caller) swarmControl(name, id string) (swarmRun, error) {
 	return run, nil
 }
 
-const swarmSpawnDescription = "Delegate to 2–4 parallel workers using Claude, Codex, OpenCode or agy. Use review for independent code reviews or second opinions, and compete for alternative implementations. " +
+const swarmSpawnDescription = "Delegate to 2–4 parallel workers using Claude, Codex, OpenCode, agy or Grok. Use review for independent code reviews or second opinions, and compete for alternative implementations. " +
 	"Each worker gets the same task and snapshot in a separate Git worktree. Requires user authorization and may spend credits. Never send secrets. " +
 	`Give the swarm a one- or two-word label. Example {"mode":"review","label":"Parser review","task":"Review the parser","workers":[{"provider":"claude"},{"provider":"agy"}]}. For an existing swarm use swarm_add or agent_retry.`
 

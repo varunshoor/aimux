@@ -15,7 +15,7 @@ for k in ("TMUX", "TMUX_PANE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GI
     env.pop(k, None)
 env.update(XDG_CONFIG_HOME=str(base/"config"), XDG_DATA_HOME=str(base/"data"),GIT_CONFIG_GLOBAL=os.devnull,HOME=str(base), CLAUDE_CONFIG_DIR=str(base/".claude"), CODEX_HOME=str(base/".codex"), TERM="xterm-256color", SHELL="/bin/sh", PATH=str(base)+":"+str(installed)+":"+env["PATH"])
 # Exercise the supplied compatibility settings independently of the host.
-for key in ("ANTHROPIC_API_KEY","OPENAI_API_KEY","GEMINI_API_KEY","OPENCODE_API_KEY","CODEX_API_KEY","ANTHROPIC_AUTH_TOKEN"):
+for key in ("ANTHROPIC_API_KEY","OPENAI_API_KEY","GEMINI_API_KEY","OPENCODE_API_KEY","CODEX_API_KEY","ANTHROPIC_AUTH_TOKEN","GROK_API_KEY","XAI_API_KEY"):
     env[key]="fixture-only"
 config=base/"config/aimux/config.toml"
 config.parent.mkdir(parents=True)
@@ -42,7 +42,7 @@ while True:
 """)
 review="First finding\n\n"+("Read & verify → test\n"*1500)+"Last finding"
 (base/"agy-result.json").write_text(json.dumps(dict(event="result",result=dict(status="SUCCESS",response=review,usage=dict(total_tokens=1337))))+"\n")
-for provider in ("claude", "codex", "opencode", "agy"):
+for provider in ("claude", "codex", "opencode", "agy", "grok"):
     stub = base/provider
     stub.write_text('#!/bin/sh\ncase "$1" in exec|run|-p|--sandbox) case "$*" in *fail-test-job*) echo "test failure" >&2; exit 1;; *slow*) echo $$ > .worker-pid; exec sleep 25;; esac; echo "$AIMUX_TEST_PROJECT: delegated by ${0##*/}: $*"; exit 0;; esac\necho "running $AIMUX_TEST_PROJECT ${0##*/} $$ in $PWD"\necho "flags $*"\necho "› Fix the parser"\necho "• Working (esc to interrupt)"\nread line\nif [ "$line" = "empty-screen" ]; then printf "\\033[2J\\033[HReady\\n"; read line; fi\n')
     stub.write_text(stub.read_text().replace("read line\nif", 'read line\nwhile [ -n "$line" ] && [ "$line" != "empty-screen" ]; do printf "\\033[2J\\033[H%s\\n" "$line"; read line || exit; done\nif'))
@@ -86,19 +86,22 @@ if [ "$1" = api ]; then
 fi
 """))
         stub.write_text(stub.read_text().replace("#!/bin/sh\n","#!/bin/sh\nif [ \"$1\" = models ]; then echo vendor/sample; exit; fi\n"))
+    if provider=="grok":
+        stub.write_text(stub.read_text().replace("#!/bin/sh\n", "#!/bin/sh\nif [ \"$1\" = models ]; then printf 'Available models:\\n  * grok-mock (Grok Mock)\\n'; exit; fi\n"))
     stub.write_text(stub.read_text().replace("#!/bin/sh\n", """#!/bin/sh
 if [ "$1" != "a b" ]; then
 case "$*" in
     *billing-opt-in*) ;;
     *) test -z "${ANTHROPIC_API_KEY+x}" || exit 21;;
 esac
-test -z "${OPENAI_API_KEY+x}${GEMINI_API_KEY+x}${CODEX_API_KEY+x}${OPENCODE_API_KEY+x}" || exit 22
+test -z "${OPENAI_API_KEY+x}${GEMINI_API_KEY+x}${CODEX_API_KEY+x}${OPENCODE_API_KEY+x}${GROK_API_KEY+x}${XAI_API_KEY+x}" || exit 22
 fi
 case "$*" in
     "auth status --json") echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}'; exit 0;;
     "login status") echo "Logged in using ChatGPT" >&2; exit 0;;
     "login --status") echo "Signed in"; exit 0;;
     "auth list --standalone") echo "vendor oauth"; exit 0;;
+    "whoami --format json") echo '{"status":"authenticated","isAuthenticated":true}'; exit 0;;
 esac
 """))
     stub.chmod(0o700)
@@ -799,6 +802,7 @@ args=["a b", "$HOME", ";", "literal;"]
     modal("Right")
     wait(lambda:shown("smoke-codex"),True)
     modal("Left")
+    modal("Up")
     modal("Up")
     modal("Up")
     modal("Right")

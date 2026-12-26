@@ -57,7 +57,7 @@ func (b forking) ForkArgs(thread, dir string) []string {
 	if !SafeID.MatchString(thread) {
 		return nil
 	}
-	if b.builtin == "claude" {
+	if b.builtin == "claude" || b.builtin == "grok" {
 		return []string{"--resume", thread, "--fork-session"}
 	}
 	return []string{"fork", thread, "--cd", dir}
@@ -86,8 +86,12 @@ func Builtin(id string) Interactive {
 		return claude{forking{builtin(id)}}
 	case "codex":
 		return codex{forking{builtin(id)}}
-	case "opencode", "agy":
-		return builtin(id)
+	case "opencode":
+		return opencode{builtin(id)}
+	case "agy":
+		return agy{builtin(id)}
+	case "grok":
+		return grok{forking{builtin(id)}}
 	}
 	return nil
 }
@@ -149,7 +153,7 @@ func (b builtin) HandoffArgs(prompt string) []string {
 		return []string{"--prompt", prompt}
 	case "agy":
 		return []string{"--prompt-interactive", prompt}
-	case "claude", "codex":
+	case "claude", "codex", "grok":
 		return []string{prompt}
 	}
 	return nil
@@ -167,6 +171,8 @@ func (b builtin) WorkerArgs(prompt string, choice Choice) ([]string, error) {
 		args = []string{"run", "--standalone", "--format", "json", prompt}
 	case "agy":
 		args = []string{"--sandbox", "--no-server", "--disable-slash-commands", "--output-format", "stream-json", "--print", prompt}
+	case "grok":
+		args = []string{"--sandbox", "workspace", "--permission-mode", "dontAsk", "--output-format", "stream-json", "-p", prompt}
 	default:
 		return nil, errors.New("unsupported provider")
 	}

@@ -23,6 +23,8 @@ type Config struct {
 	Worktrees     Worktrees         `toml:"worktrees"`
 	Workers       Workers           `toml:"workers"`
 	Notifications Notifications     `toml:"notifications"`
+	Compaction    Compaction        `toml:"compaction"`
+	Agy           Agy               `toml:"agy"`
 	Providers     provider.Commands `toml:"providers"`
 }
 
@@ -72,12 +74,51 @@ type Notifications struct {
 	Tmux   bool `toml:"tmux"`
 }
 
+type Compaction struct {
+	Enabled              bool   `toml:"enabled"`
+	ThresholdPercent     int    `toml:"threshold_percent"`
+	MaxContextTokens     int64  `toml:"max_context_tokens"`
+	AgyOverride          string `toml:"agy_override"`
+	AutoCompactOnHandoff bool   `toml:"auto_compact_on_handoff"`
+	MaxHandoffBytes      int    `toml:"max_handoff_bytes"`
+}
+
+func (c Compaction) Policy() provider.CompactionPolicy {
+	return provider.CompactionPolicy{
+		Enabled:              c.Enabled,
+		ThresholdPercent:     c.ThresholdPercent,
+		MaxContextTokens:     c.MaxContextTokens,
+		AgyOverride:          c.AgyOverride,
+		AutoCompactOnHandoff: c.AutoCompactOnHandoff,
+		MaxHandoffBytes:      c.MaxHandoffBytes,
+	}
+}
+
+type Agy struct {
+	AutoSwitch             bool                                 `toml:"auto_switch"`
+	SwitchThresholdPercent int                                  `toml:"switch_threshold_percent"`
+	ActiveAccount          string                               `toml:"active_account"`
+	Accounts               map[string]provider.AgyAccountConfig `toml:"accounts"`
+}
+
 func Defaults() Config {
 	return Config{
 		General:       General{DefaultProvider: "claude", SidebarWidth: 28, Icons: "unicode", TypingGuard: true},
 		Theme:         Theme{Accent: "cyan", Shortcut: "magenta", Activity: "cyan", Warning: "yellow", Error: "red", Unread: "red", Success: "green", Selection: "reverse"},
 		Worktrees:     Worktrees{Enabled: true, AutoCleanup: true, ArchiveRetentionDays: 7},
 		Notifications: Notifications{Native: true, Tmux: true},
+		Compaction: Compaction{
+			Enabled:              true,
+			ThresholdPercent:     80,
+			MaxContextTokens:     200_000,
+			AutoCompactOnHandoff: true,
+			MaxHandoffBytes:      6000,
+		},
+		Agy: Agy{
+			AutoSwitch:             true,
+			SwitchThresholdPercent: 5,
+			ActiveAccount:          provider.DefaultAgyAccount,
+		},
 	}
 }
 
@@ -146,7 +187,7 @@ func (c Config) validate() error {
 		}
 	}
 	if _, ok := c.Providers[c.General.DefaultProvider]; !ok && !slices.Contains(provider.Names, c.General.DefaultProvider) {
-		return errors.New("general.default_provider: expected claude, codex, opencode, agy or a configured provider")
+		return errors.New("general.default_provider: expected claude, codex, opencode, agy, grok or a configured provider")
 	}
 	if w := c.General.SidebarWidth; w < 12 || w > 60 {
 		return errors.New("general.sidebar_width: expected an integer from 12 to 60")
@@ -168,6 +209,32 @@ func (c Config) validate() error {
 	}
 	if n := c.Worktrees.ArchiveRetentionDays; n < 1 || n > 106751 {
 		return errors.New("worktrees.archive_retention_days: expected an integer from 1 to 106751")
+	}
+	if p := c.Compaction.ThresholdPercent; p < 10 || p > 99 {
+		return errors.New("compaction.threshold_percent: expected an integer from 10 to 99")
+	}
+	if c.Compaction.MaxContextTokens < 1000 {
+		return errors.New("compaction.max_context_tokens: expected at least 1000")
+	}
+	if c.Compaction.MaxHandoffBytes < 512 || c.Compaction.MaxHandoffBytes > 32768 {
+		return errors.New("compaction.max_handoff_bytes: expected an integer from 512 to 32768")
+	}
+	if strings.ContainsAny(c.Compaction.AgyOverride, "\x00\r\n") {
+		return errors.New("compaction.agy_override: invalid characters")
+	}
+	if t := c.Agy.SwitchThresholdPercent; t < 0 || t > 50 {
+		return errors.New("agy.switch_threshold_percent: expected an integer from 0 to 50")
+	}
+	if c.Agy.ActiveAccount != "" && !provider.ValidAccountName(c.Agy.ActiveAccount) {
+		return errors.New("agy.active_account: expected a valid account name")
+	}
+	for name, acc := range c.Agy.Accounts {
+		if !provider.ValidAccountName(name) {
+			return fmt.Errorf("agy.accounts.%s: expected a valid account name (letters, digits, _ or -)", name)
+		}
+		if acc.Home != "" && (strings.ContainsAny(acc.Home, "\x00\r\n") || (!strings.HasPrefix(acc.Home, "~/") && acc.Home != "~" && !filepath.IsAbs(acc.Home))) {
+			return fmt.Errorf("agy.accounts.%s.home: expected an absolute path or ~/...", name)
+		}
 	}
 	return nil
 }

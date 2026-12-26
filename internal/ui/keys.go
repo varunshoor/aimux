@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/varunshoor/aimux/internal/tmux"
@@ -101,6 +102,10 @@ func (m *model) help() []detailLine {
 	rows = append(rows, detailLine{heading, "Forks"})
 	if len(workers) > 0 {
 		add("f           Fork agent")
+		add("C           Compact context")
+		if slices.Contains(m.providers(), "agy") {
+			add("A           Switch agy account")
+		}
 		add("t           Task · Tab history")
 		if m.settings().Worktrees.Enabled {
 			add("s           Swarm · Enter compares · Space folds")

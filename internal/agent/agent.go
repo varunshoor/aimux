@@ -15,7 +15,7 @@ type Agent struct {
 	Choice                                           provider.Choice
 	JobState, JobEvent, Activity                     string
 	Fork                                             Lineage
-	Pane, Provider, Label                            string
+	Pane, Provider, Label, Account                   string
 	PID, Progress, TerminalTitle, Thread, SavedTitle string
 }
 

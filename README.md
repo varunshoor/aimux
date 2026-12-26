@@ -6,8 +6,9 @@
 **Run several coding agents in one project from a single tmux sidebar.**
 
 AIMux keeps [Claude Code](https://github.com/anthropics/claude-code),
-[Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) and
-agy (Google's Antigravity CLI, for Gemini models) in real tmux panes. See
+[Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai),
+agy (Google's Antigravity CLI, for Gemini models) and Grok Build CLI (`grok`)
+in real tmux panes. See
 which agents are working, waiting for you or done, and switch between them
 with the arrow keys.
 
@@ -18,7 +19,8 @@ with the arrow keys.
 - **Real terminals.** Each CLI keeps its own interface, scrollback and shortcuts.
 - **Isolated worktrees.** Give an agent its own Git checkout, review the diff
   and apply only the files you choose.
-- **Forks and handoffs.** Branch a conversation, or continue it with another provider.
+- **Forks, handoffs and auto-compaction.** Branch a conversation, hand off compacted context across providers, or automatically compact idle sessions when context fills up.
+- **Multi-account agy failover.** Manage multiple isolated `agy` accounts (`aimux accounts` or **A**) and automatically rotate with context preservation when an account hits its quota limit.
 - **Swarms.** Send one task to two to four workers and compare the results.
 - **Agents that talk.** A built-in MCP server lets running agents message each
   other and delegate work.
@@ -34,7 +36,7 @@ with the arrow keys.
 - tmux. 3.8a is the tested version. Linux distributions often package an older
   one, which may lack options AIMux needs.
 - Go 1.25 or later to build
-- At least one signed-in CLI on your `PATH`: `claude`, `codex`, `opencode` or `agy`
+- At least one signed-in CLI on your `PATH`: `claude`, `codex`, `opencode`, `agy` or `grok`
 - Git, for worktrees and swarms
 - Optional: `sqlite3` and `lsof`, for Codex history and token counts
 
@@ -82,7 +84,9 @@ window there instead. Use one tmux session per project.
 | --- | --- | --- |
 | Resume a conversation | **u** | Choose a provider and a saved conversation for this directory. |
 | Try a different approach | **f** | Fork the conversation, in a new worktree by default. |
-| Switch providers | **h** | Review the context and hand off in the same checkout. |
+| Switch providers | **h** | Review the compacted context and hand off in the same checkout. |
+| Compact context | **C** | Trigger `/compact` in an idle agent (also runs automatically above threshold). |
+| Switch agy account | **A** | View live 5h/weekly quota across `agy` accounts and hot-swap with context. |
 | Delegate a task | **t** | Give one worker a self-contained instruction. |
 | Compare several workers | **s** | Run two to four workers from the same Git snapshot. |
 | Return a result | **b** | Choose an agent, then review the outgoing message. |

@@ -124,7 +124,7 @@ show `aimux · claude-1` for the highlighted agent.
 
 ## Navigate
 
-Use **c**, **d**, **o** or **a** to launch Claude, Codex, OpenCode or agy.
+Use **c**, **d**, **o**, **a** or **g** to launch Claude, Codex, OpenCode, agy or Grok.
 **n** opens the picker. Use **→** to choose a model, then **→** again for
 effort when available. **/** filters models and **i** accepts a model ID.
 **Enter** accepts the current choice. **←** goes back. Each provider's last

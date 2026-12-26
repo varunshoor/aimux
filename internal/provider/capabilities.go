@@ -54,10 +54,13 @@ func (b builtin) DiscoverModels(ctx context.Context, dir string) []Option {
 	return DiscoverModels(ctx, string(b), dir)
 }
 
-func (b forking) Transcript(thread string) string { return Transcript(b.Program(), thread) }
+func (b builtin) Transcript(thread string) string { return Transcript(b.Program(), thread) }
 
 type claude struct{ forking }
 type codex struct{ forking }
+type opencode struct{ builtin }
+type agy struct{ builtin }
+type grok struct{ forking }
 
 func (claude) Activity(pid, dir string) Activity {
 	if pid == "" || filepath.Base(pid) != pid {
@@ -81,10 +84,34 @@ func (codex) Usage(ctx context.Context, thread string) (Usage, bool) {
 	return Usage{Model: model, Total: tokens}, ok
 }
 
+func (opencode) Activity(_ string, dir string) Activity {
+	return OpenCodeActivity(dir)
+}
+
+func (opencode) Usage(ctx context.Context, thread string) (Usage, bool) {
+	model, u, ok := OpenCodeUsage(ctx, thread)
+	return Usage{Model: model, Breakdown: &u}, ok
+}
+
+func (agy) Usage(ctx context.Context, thread string) (Usage, bool) {
+	model, u, ok := AgyUsage(ctx, thread)
+	return Usage{Model: model, Breakdown: &u}, ok
+}
+
+func (grok) Usage(ctx context.Context, thread string) (Usage, bool) {
+	model, tokens, ok := GrokUsage(ctx, thread)
+	return Usage{Model: model, Total: tokens}, ok
+}
+
 // ThreadID is an on-demand lookup. Avoid running lsof in the polling loop.
 func ThreadID(id, pid, observed, saved string) string {
-	if id == "codex" {
+	switch id {
+	case "codex":
 		if live := CodexThread(pid); live != "" {
+			return live
+		}
+	case "agy":
+		if live := AgyThread(pid); live != "" {
 			return live
 		}
 	}

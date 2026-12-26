@@ -1,0 +1,33 @@
+{
+  "version": "2.0.25",
+  "flags": {
+    "": [
+      "--add-dir",
+      "--agent",
+      "--allow",
+      "--always-approve",
+      "--continue",
+      "--cwd",
+      "--deny",
+      "--effort",
+      "--fork",
+      "--fork-session",
+      "--leader-socket",
+      "--max-turns",
+      "--model",
+      "--no-plan",
+      "--no-subagents",
+      "--output-format",
+      "--permission-mode",
+      "--reasoning-effort",
+      "--resume",
+      "--sandbox",
+      "--session-id",
+      "--single",
+      "-c",
+      "-m",
+      "-p",
+      "-r"
+    ]
+  }
+}

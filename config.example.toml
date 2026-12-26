@@ -34,6 +34,25 @@ claude_use_api_key = false
 native = true
 tmux = true
 
+[compaction]
+enabled = true
+threshold_percent = 80
+max_context_tokens = 200000
+# Optional explicit agy auto-compact override (e.g. "80%" or "300K").
+agy_override = ""
+auto_compact_on_handoff = true
+max_handoff_bytes = 6000
+
+[agy]
+# Automatically switch to the next healthy agy account when quota limits hit.
+auto_switch = true
+switch_threshold_percent = 5
+active_account = "default"
+
+# Register additional agy accounts via `aimux accounts add <name>` or here:
+# [agy.accounts.work]
+# priority = 1
+
 # Optional interactive command. Arguments are literal strings.
 # [providers.mytool]
 # executable = "mytool"
